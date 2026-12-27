@@ -100,6 +100,7 @@ which can be deleted.
 
 ```sh
 tools/build/compile.sh boostd          # done by ktr2.py deploy-boostd
+tools/build/compile.sh inputd          # done by ktr2.py deploy-inputd
 tools/build/compile.sh powerbuttond    # done by ktr2.py deploy-powerbuttond
 tools/build/compile.sh init            # also runs the tests of init.c
 ```
@@ -140,7 +141,7 @@ cd tools/on-device
 | `ktr2.py flash-userdata` | Check an image on the device; with `--write`, replace the system by it | With `--write`: the whole system, at once |
 | `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Trial root, or the system if there is none |
 | `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
-| `ktr2.py deploy-boostd`, `deploy-powerbuttond` | Compile the daemon on the computer and install it, with backup | Base system |
+| `ktr2.py deploy-boostd`, `deploy-inputd`, `deploy-powerbuttond` | Compile the daemon on the computer and install it, with backup | Base system |
 | `ktr2.py boot-watch` | Read the console during a boot | No |
 | `ktr2.py reboot-report` | Reboot and print the boot timeline | Reboots |
 | `on-device/export-state.sh` | List packages, unpackaged files and hashes | No |
@@ -150,18 +151,18 @@ cd tools/on-device
 | `on-device/build-init.sh` | Prepare an `init_boot_a` image file with a compiled `init` | No partition is written |
 | `build/build-lite-root.sh` | Build the root file system | Runs on the computer |
 | `build/build-image.sh` | Make the image to flash | Runs on the computer |
-| `build/compile.sh` | Compile `ktr2-boostd`, `ktr2-powerbuttond`, or `init` with its tests | Runs on the computer |
+| `build/compile.sh` | Compile `ktr2-boostd`, `ktr2-inputd`, `ktr2-powerbuttond`, or `init` with its tests | Runs on the computer |
 | `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the computer |
 | `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |
 | `build_gamescope_noble_*.sh` | Upstream's gamescope build, for an ARM64 Ubuntu 24.04 container | Not run in this project |
 
 `ktr2.py exec`, `run`, `install-root`, `rollback-root`, `deploy-lite`, `deploy-base`, `deploy-boostd`,
-`deploy-powerbuttond` and `reboot-report`, with `export-state.sh`, `shot.sh` and `steady.sh`, have been run on the device from
+`deploy-inputd`, `deploy-powerbuttond` and `reboot-report`, with `export-state.sh`, `shot.sh` and `steady.sh`, have been run on the device from
 macOS. The other
 `on-device/` scripts have not been run since they were rearranged.
 
 ```sh
-tests/run.sh    # ktr2.py against a simulated handheld, the writer, ktr2-storage, and ktr2-settings
+tests/run.sh    # ktr2.py against a simulated handheld, the writer, ktr2-storage, ktr2-lite-config, and ktr2-settings
 ```
 
 `ktr2.py deploy-lite` is enough after a change to `ktr2-settings`; it does not install packages.
