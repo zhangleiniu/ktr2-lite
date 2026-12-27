@@ -8,17 +8,20 @@ $dev = Get-PnpDevice -PresentOnly -Class Ports -ErrorAction SilentlyContinue |
 if (-not $dev) { 'NO-CONSOLE'; exit 3 }
 $name = [regex]::Match($dev.FriendlyName, 'COM\d+').Value
 $p = [System.IO.Ports.SerialPort]::new($name, 115200)
-$p.Encoding = [Text.Encoding]::UTF8
+$p.Encoding = [Text.Encoding]::UTF8; $p.ReadBufferSize = 4MB # the default 4 KB limits large outputs to 40 KB/s
 $p.DtrEnable = $true; $p.RtsEnable = $true; $p.WriteTimeout = 3000
 $p.Open()
 function Wait-Text([string]$Pattern, [int]$Sec) {
-    $buf = ''; $end = (Get-Date).AddSeconds($Sec)
+    $buf = [Text.StringBuilder]::new(); $end = (Get-Date).AddSeconds($Sec)
     while ((Get-Date) -lt $end) {
-        Start-Sleep -Milliseconds 100
-        $buf += $p.ReadExisting()
-        if ($buf -match $Pattern) { break }
+        Start-Sleep -Milliseconds 50
+        $new = $p.ReadExisting(); if (-not $new) { continue }
+        $null = $buf.Append($new)
+        # Every pattern is expected at the end, so large outputs are not searched again and again.
+        $n = [Math]::Min(2000, $buf.Length)
+        if ($buf.ToString($buf.Length - $n, $n) -match $Pattern) { break }
     }
-    $buf
+    $buf.ToString()
 }
 try {
     $p.DiscardInBuffer()

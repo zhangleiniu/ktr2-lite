@@ -1,17 +1,30 @@
 {
-  "comment": "sha256 null: not locked yet. tools/fetch-downloads.mjs refuses such entries. libretro replaces the cores daily and deletes dated RetroArch builds after about two weeks, so keep local copies of the locked files.",
+  "comment": "The versions tested on the device. libretro replaces the cores daily and deletes dated RetroArch builds after about two weeks, so keep local copies: tools/fetch-downloads.mjs accepts files that are already present. Cores are locked by the .so inside the archive, because the archives are repacked every day.",
   "files": [
     { "name": "ES-DE_aarch64-3.5.0.AppImage", "url": "https://packages.es-de.org/release/3.5.0/ES-DE_aarch64.AppImage", "sha256": "b6d34657842db89628d5bc42ed465b605108b45cb1d16b15332d6c9f60136a4b" },
-    { "name": "RetroArch.7z", "url": null, "sha256": null },
-    { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": null }
+    { "name": "2026-12-27_RetroArch.7z", "url": "https://buildbot.libretro.com/nightly/linux/aarch64/2026-12-27_RetroArch.7z", "sha256": "144163b26a1d8e577aebc1a17a68bd584d598bc5d9724ed3778896c4433f728d" },
+    { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": "531a17741a42e11d6f04dadded935ba4584307cc2f34f7223507c246360e65f2" }
   ],
   "cores": {
     "url": "https://buildbot.libretro.com/nightly/linux/aarch64/latest/{core}_libretro.so.zip",
     "sha256": {
-      "fbneo": null, "fceumm": null, "flycast": null, "gambatte": null, "genesis_plus_gx": null,
-      "mame2003_plus": null, "mednafen_ngp": null, "mednafen_pce_fast": null, "mednafen_wswan": null,
-      "melonds": null, "mgba": null, "mupen64plus_next": null, "parallel_n64": null,
-      "pcsx_rearmed": null, "ppsspp": null, "snes9x": null, "swanstation": null
+      "fbneo": "d1afecac4823931b1ef00a756a3efc7a2fddf1b4d6ce2f6f3eb106ddaf676d84",
+      "fceumm": "b0749f891c4c38b7d20e968e685527219a964d01ad80c3262be61f3063aaccde",
+      "flycast": "57edac80039d8e7417bcd86e72975b1faaff03c1c5f98ead0e9c046bddac8128",
+      "gambatte": "18a9d955b53c735e343547713a3a3854614ba370e2263c9b83ef5f84a4903578",
+      "genesis_plus_gx": "d0c2f5eaaef49ebc7619772c4399f56d39da697e870e5c06bb732252ab7aa316",
+      "mame2003_plus": "a743bca55925236e3d20cedcf1d1cb87697c65b12413efe52f154bd490f9e5b7",
+      "mednafen_ngp": "154403d90aa99b2cefcb7ae3fd2dd20b8e806f1a9ea6ae11c86c7f50e76660c3",
+      "mednafen_pce_fast": "8d627d8ccbb629cd346489c185e10a6e82834885ec26a24c27a9623bb5a81c27",
+      "mednafen_wswan": "844e5d79472c7a31f703580f8f8131fee1518a25dccd7c4aa7b738fb376fb76e",
+      "melonds": "9e7c673c7f564e1247b9389639bb2d5c28f1e54ad1d72537b7c42d50cac6d7a9",
+      "mgba": "62d3e8cce25975680fc8f819c98d40c15a9fb1d5b1617b65b7c22e18b992d6a3",
+      "mupen64plus_next": "d715cce38ce3dff8b3bd3569106a419272fda305dc9955782eed25b6eade7827",
+      "parallel_n64": "14fb30e48028826aed850346d82431db1937537aa5adca377572af9b2995dbec",
+      "pcsx_rearmed": "70d9a67b913aa4d028769fbc2f1c38dd299901e1a75b7c15832691e781eeb3c9",
+      "ppsspp": "8819178159ea6f512daf6cf1aa0fe317cc3cd4d9f5e8dcc6b8568bf7a574cfef",
+      "snes9x": "f043467c9fd5e5d797432169d7a802d74b495fb86563f84ef8c4574bbb36c2a5",
+      "swanstation": "d36d90de038ad3584f97cf2710699d0377fda364c65acf5c100414df99b990fa"
     }
   }
 }
