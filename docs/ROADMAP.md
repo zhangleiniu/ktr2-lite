@@ -92,6 +92,12 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 
 ## Findings to keep
 
+- **The bootloader's fastboot works from macOS** (December 27, read only; no partition was written with it
+  yet). `fastboot getvar` reports the device as unlocked and finds `init_boot_a`. To enter it from the
+  running system, load `reboot-mode.ko` and `syscon-reboot-mode.ko` from `vendor_boot`, which the base
+  image lacks, and restart with the argument `bootloader`. Without them the argument is ignored. A key
+  combination, needed when the system does not start, has not been found: volume up or down with
+  power, released when the screen went black, started normally.
 - **Test keys sent while no game runs reach ES-DE,** also while it is stopped: it replays them when
   resumed and starts games or opens the settings. Check that the game runs before each key, start only
   when ES-DE has been up for 10 s, and restart ES-DE afterwards instead of resuming it.
