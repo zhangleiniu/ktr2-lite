@@ -62,7 +62,10 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 3. [ ] When the owner is at hand: write the faster `init_boot_a`. It is built and self-tested but has
    never booted; expected to save about 10 s. If it does not start, the released `init_boot` must be
    flashed back with SP Flash Tool.
-   The image on the device was erased with the data on December 27: make it again with `build-init.sh`.
+   Prepared on December 27: the image is on the device again (`lite/init-boot-<time>/flash.sh fast`), and
+   the released `init_boot`, identical to what the device runs, is in `downloads/base/`. The hash in its
+   verification footer is already wrong and the bootloader is unlocked, so a changed image should be
+   accepted. `flash.sh current` goes back while the system still starts.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
    work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
    by hand.
