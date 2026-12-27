@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<string name="ROMDirectory" value="@HOME@/ROMs" />
+<string name="ApplicationLanguage" value="en_US" />
+<string name="ApplicationUpdaterFrequency" value="never" />
+<string name="QuitShortcut" value="disabled" />
+<bool name="ShowQuitMenu" value="true" />

@@ -1,0 +1,6 @@
+#!/bin/busybox sh
+# ES-DE calls "shutdown -h now" / "shutdown -r now"; forward to ktr2-steamos-manager.
+m=PowerOff
+for a in "$@"; do [ "$a" = -r ] && m=Reboot; done
+exec dbus-send --system --print-reply --dest=org.freedesktop.login1 \
+    /org/freedesktop/login1 org.freedesktop.login1.Manager.$m boolean:false
