@@ -55,7 +55,7 @@ tools/device/ktr2.py flash-userdata --write    # ERASES the installed system, wr
 
 The writer runs from the data area, writes only the first 4 GiB of `userdata`, and compares the result
 with the storage before it restarts. If the device does not start afterwards, it can only be repaired
-with SP Flash Tool; see the notes in [ROADMAP.md](ROADMAP.md#flashing-notes).
+with fastboot or SP Flash Tool; see the notes in [ROADMAP.md](ROADMAP.md#flashing-notes).
 
 ### Layout on the device
 

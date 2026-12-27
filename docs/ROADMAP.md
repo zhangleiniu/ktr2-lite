@@ -86,7 +86,7 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 | Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
 | Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
 | Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, on the device since December 27; not tested separately |
-| Shutting down for a restart took 6 to 11 s twice, but 29 s once | Open; start-up was not affected |
+| Shutting down for a restart took 6 to 11 s twice, but 29 s and an estimated 40 s in two others | Open; start-up was not affected |
 
 ## Findings to keep
 
