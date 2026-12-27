@@ -45,7 +45,10 @@ Not tested: commercial games, sound output and suspend.
    work (December 27). Still open: start-up by stopwatch, sound, suspend.
 5. [x] Install a built root on the device over Wi-Fi, next to the current one. Swapping the two
    directories back was tested, but not a boot from the old one afterwards.
-6. [ ] **Next:** settings, usable with the gamepad, for Wi-Fi, brightness and volume.
+6. [ ] **Next:** settings, usable with the gamepad and opened from ES-DE like a game. Not started.
+   - Wi-Fi: scan, enter the password on an on-screen keyboard, forget a network.
+   - Brightness and volume, kept after a reboot. Undo the muting for tests (see above), so that
+     the owner can test sound.
 7. [ ] Slimming: remove compilers, debuggers, and Steam's libraries in `/opt/ktr2/steam-deps`.
    Look into the GPU memory use of ES-DE.
 8. [ ] An image without Steam. Upstream's packing scripts have fixed paths and need parameters.
@@ -68,6 +71,10 @@ Not tested: commercial games, sound output and suspend.
   fell to about 300 MHz after the input boost. It now recognises emulators and holds 775 MHz. At
   686 MHz SNES is fine but 3D cores drop frames. 1620x1080 needs 865 MHz or more, so the internal
   resolution is 1080x720; `/run/media/steam/lite/session.conf` can override it.
+- **ES-DE's menu fell to 15 fps 8 s after the last input,** when the GPU dropped to 265 MHz.
+  `ktr2-boostd` now holds 775 MHz and the highest memory clock there: 59 to 60 fps, with single
+  seconds at 55. Memory matters more than the GPU: 53 fps without it, 55 at 910 MHz. The effect on
+  battery life has not been measured.
 - **Ten seconds without a display:** the base image lacks `mmqos-mt6878.ko`, which the display
   driver waits for. It is taken from `vendor_boot`, as is `sec-rng.ko`.
 - **`upowerd` must not start before the battery driver.** It then reads a charge of -1 and powers

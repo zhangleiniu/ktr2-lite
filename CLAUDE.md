@@ -33,7 +33,8 @@ the direction; technical decisions are made without asking and reported afterwar
 
 ## Repository
 
-- Do not commit unless asked. Never push, publish, open an issue or pull request, or
+- Commit to the local default branch when a piece of work is finished and tested; the owner
+  has agreed to this. Never push, publish, open an issue or pull request, or
   make the repository public without explicit permission.
 - No `Co-Authored-By` or other AI attribution in commit messages.
 - Never commit or upload images, firmware, `.ko` files, partition backups, passwords or
