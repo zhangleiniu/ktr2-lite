@@ -1,31 +1,13 @@
-# Builds init.c in the lite root, runs its tests, and prepares a copy of the current init_boot_a
-# with only /init replaced. It reads the partition and never writes it.
-# usage: ktr2.py run build-init.sh --upload src/bootstrap --timeout 180
+# Prepares a copy of the current init_boot_a with only /init replaced, by the one that
+# tools/build/compile.sh built and tested. It reads the partition and never writes it.
+# usage: tools/build/compile.sh init && ktr2.py run build-init.sh --upload out/bin/init --timeout 180
 # Result: /run/media/steam/lite/init-boot-<time>/ with both images and flash.sh, which needs a separate decision.
 P=$(basename "$(dirname "$(grep -lx PARTNAME=init_boot_a /sys/class/block/*/uevent)")"); [ -b "/dev/$P" ] || { echo 'init_boot_a not found'; exit 1; }
 L=/run/media/steam/lite; R=$L/rootfs; W=$R/var/cache/ktr2-build; O=$L/init-boot-$(date +%Y%m%d-%H%M%S)
-rm -rf $W; mkdir -p $W/src $W/out $O
-for f in /run/ktr2/tools/bootstrap/*.c; do sed 's/\r$//' "$f" > $W/src/${f##*/}; done
+rm -rf $W; mkdir -p $W/out $O
+cp /run/ktr2/tools/init $W/out/init
+$W/out/init --self-test > /dev/null || { echo 'self-test failed, no image made'; exit 1; }
 dd if=/dev/$P of=$W/cur.img bs=1M 2>/dev/null
-cat > $W/build.sh <<'B'
-set -e
-cd /var/cache/ktr2-build/src; export SOURCE_DATE_EPOCH=1791547200
-id=$(sha256sum init.c | cut -d' ' -f1)
-F="-std=c11 -O2 -Wall -Wextra -Werror -Wformat=2 -fno-ident -static -Wl,--build-id=sha1"
-b() { gcc $F "-DKTR2_BUILD_ID=\"$id\"" $1.c -o ../out/$1; }
-for t in init test-init test-startup test-internal-root test-display-hold test-usb test-configfs test-module-supervision test-rootfs-bootlog; do b $t & done; wait
-cd ../out; ls | wc -l; strip -s init
-B
-chroot $R bash /var/cache/ktr2-build/build.sh || { echo 'build failed'; exit 1; }
-chown -R 1000:1000 $W/out
-cat > $W/test.sh <<'T'
-cd /var/cache/ktr2-build/out
-./init --self-test > self.txt 2>&1 || { echo 'self-test failed'; exit 1; }
-./init >/dev/null 2>&1; [ $? -eq 2 ] || { echo 'PID 1 guard failed'; exit 1; }
-for t in test-*; do case $t in *.txt) continue;; esac; (timeout 40 ./$t > $t.txt 2>&1; rc=$?; echo "$t rc=$rc $(tail -1 $t.txt | cut -c1-90)"; [ $rc -eq 0 ] || touch failed) & done; wait
-[ ! -e failed ]
-T
-chroot $R setpriv --reuid=1000 --regid=1000 --clear-groups bash /var/cache/ktr2-build/test.sh || { echo 'tests failed, no image made'; exit 1; }
 python3 - $W <<'P'
 import struct,sys
 W=sys.argv[1]; b=open(W+'/cur.img','rb').read(); ks,rs=struct.unpack('<2I',b[8:16]); print('kernel',ks,'ramdisk',rs,'hdr',struct.unpack('<I',b[40:44])[0])

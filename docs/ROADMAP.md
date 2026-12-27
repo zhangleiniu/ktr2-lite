@@ -21,9 +21,14 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 - **Graphics:** OpenGL 4.6 through Zink on PanVK. Homebrew for NES, SNES, GBA, PlayStation, PSP,
   Dreamcast and Nintendo 64 shows a picture. SNES, PSP and Dreamcast hold about 59.5 fps.
 - **Build:** `tools/build/build-lite-root.sh` rebuilds the lite root from the base image and
-  locked downloads. All 583 package versions match the device, and there are no unexplained file
-  differences. It is installed on the device since December 27; the root set up by hand is kept as
-  `rootfs.prev`. ES-DE, Wi-Fi and the SNES, PSP and Dreamcast tests (59.6 to 59.8 fps) work in it.
+  locked downloads. The first build matched the hand-made root in all 583 package versions, without unexplained file
+  differences. It is installed on the device since December 27. The root set up by hand is kept as
+  `rootfs.handmade`; `install-root` does not touch it.
+- **Size:** the lite root takes 1.8 GB instead of 2.8 GB, its archive 705 MB instead of 1.5 GB, with
+  518 packages. Removed: compilers, debuggers and test programs, `/opt/ktr2/steam-deps`,
+  `linux-firmware` and fonts for rare scripts. Installed on December 27: start-up to ES-DE 21.0 s,
+  Wi-Fi connects, `ktr2-settings` opens, and SNES, PSP and Dreamcast hold 59.6 to 59.9 fps. The base
+  system still contains Steam and its libraries.
 - **Tools:** `tools/device/ktr2.py` replaces the PowerShell scripts. See DEVELOPMENT.md for what
   has been run on the device.
 - **Settings:** the last entry in ES-DE's system list, one step left of the first, opens
@@ -49,9 +54,10 @@ Not tested: commercial games, sound output and suspend.
    directories back was tested, but not a boot from the old one afterwards.
 6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
    networks and networks with user accounts (802.1X).
-7. [ ] **Next:** slimming: remove compilers, debuggers, and Steam's libraries in `/opt/ktr2/steam-deps`.
-   Look into the GPU memory use of ES-DE.
-8. [ ] An image without Steam. Upstream's packing scripts have fixed paths and need parameters.
+7. [x] Slimming of the lite root. Programs for the device are now compiled in the build container.
+   Possible later: Ubuntu's own RetroArch package with Qt, about 70 MB, estimated.
+   - [ ] Look into the GPU memory use of ES-DE.
+8. [ ] **Next:** an image without Steam. Upstream's packing scripts have fixed paths and need parameters.
    Flashing it erases all data, which is acceptable during development.
 9. [ ] Later: game transfer over Wi-Fi, backup of saves, 1620x1080 internally.
 
@@ -79,6 +85,9 @@ Not tested: commercial games, sound output and suspend.
   driver waits for. It is taken from `vendor_boot`, as is `sec-rng.ko`.
 - **`upowerd` must not start before the battery driver.** It then reads a charge of -1 and powers
   the device off, in a loop.
+- **The kernel loads firmware from `/run/ktr2/firmware`,** which the base system fills, and never from
+  the lite root. The failed loads of `BT_FW.cfg` in the kernel log are not caused by the slimming: no
+  copy of the system had that file, and `hci0` still appears.
 - **Stop a daemon before replacing its file.** Otherwise the root cannot be remounted read-only.
 - **Measure frame rates from games started in ES-DE,** or pause ES-DE. It keeps drawing otherwise.
 - **WirePlumber keeps the volume of the sink itself,** in `home/.local/state/wireplumber/`. The

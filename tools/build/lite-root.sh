@@ -6,13 +6,17 @@ set -euo pipefail
 # Ubuntu packages come from this moment of the archive, so versions do not drift.
 # manifests/packages-lite.txt must match the result; change both together.
 SNAPSHOT=20261227T050000Z
-# Used by the session, or by the tools in tools/on-device/. The ppsspp core needs libopengl0,
-# ktr2-settings needs libsdl2-ttf.
-RUNTIME="ca-certificates curl evtest fonts-noto-cjk imagemagick joystick libopengl0 libretro-core-info
-    libsdl2-ttf-2.0-0 locales retroarch retroarch-assets x11-apps xdotool"
-# Used to build and debug on the device.
-DEVELOPMENT="binutils cpio gcc gdb kmod libc6-dev lz4 p7zip-full squashfs-tools strace unzip
-    x11-utils"
+# Used by the session, or by the tools in tools/on-device/ (imagemagick, lz4). The ppsspp core needs
+# libopengl0, ktr2-settings needs libsdl2-ttf. Programs are compiled by compile.sh, not on the device.
+PACKAGES="ca-certificates curl fonts-noto-cjk imagemagick libopengl0 libretro-core-info
+    libsdl2-ttf-2.0-0 locales lz4 retroarch retroarch-assets"
+# In the base system, but installed again for the fixes in newer versions.
+UPDATES="libdw1t64 libexpat1 libstdc++6 mount python3.12 rfkill util-linux"
+# In the base system but unused here. The kernel loads firmware from /run/ktr2/firmware.
+UNUSED="linux-firmware"
+# retroarch-assets depends on 330 MB of fonts for rare scripts and links to NotoSans-Black. The
+# default font is NotoSans-SemiCondensed; without it, NotoSans-Black would take its place.
+FONTS=/usr/share/fonts/truetype/noto
 
 R=/work/rootfs
 L=$R/opt/ktr2-lite
@@ -68,6 +72,9 @@ cp -a --reflink=auto "$base" "$R"
 # Only for the first start of Steam: 1 GB.
 rm /work/rootfs/opt/ktr2/steam-seed.tar.gz /work/rootfs/opt/ktr2/steam-seed.tar.gz.sha256 \
     /work/rootfs/ktr2-panvk-runtime-20261106.tar.gz
+# Libraries for Steam, and the only program that uses them.
+rm -r /work/rootfs/opt/ktr2/steam-deps
+rm /work/rootfs/usr/sbin/ktr2-steam-client
 
 step 'installing Ubuntu packages'
 trap unmount_root EXIT
@@ -90,7 +97,12 @@ apt=(apt-get -q -o Dir::Etc::sourcelist=/run/build.list -o Dir::Etc::sourceparts
 {
     in_root "${apt[@]}" update
     # shellcheck disable=SC2086
-    in_root "${apt[@]}" install -y --no-install-recommends $RUNTIME $DEVELOPMENT
+    in_root "${apt[@]}" purge -y $UNUSED
+    # shellcheck disable=SC2086
+    in_root "${apt[@]}" -o "Dpkg::Options::=--path-exclude=$FONTS/*" \
+        -o "Dpkg::Options::=--path-include=$FONTS/NotoSans-Black.ttf" \
+        -o "Dpkg::Options::=--path-include=$FONTS/NotoSans-SemiCondensed.ttf" \
+        install -y --no-install-recommends $PACKAGES $UPDATES
     in_root locale-gen zh_CN.UTF-8 en_US.UTF-8
 } > /out/apt.log 2>&1 || { tail -30 /out/apt.log; exit 1; }
 
@@ -138,6 +150,9 @@ failed=0
 fail() { echo "FAILED: $*"; failed=1; }
 in_root dpkg-query -W -f '${Package}:${Architecture} ${Version}\n' | LC_ALL=C sort > /out/packages.txt
 diff /repo/manifests/packages-lite.txt /out/packages.txt || fail 'the packages differ from manifests/packages-lite.txt'
+in_root fc-match | grep -q '^NotoSans-SemiCondensed' || fail 'the default font has changed'
+broken=$(find "$R/usr/share/libretro" -xtype l)
+[ -z "$broken" ] || fail "broken links: $broken"
 [ -z "$(in_root dpkg --audit)" ] || fail 'dpkg --audit'
 in_root env LD_LIBRARY_PATH=/opt/ktr2/panvk/lib sh -c '
     for f in /opt/ktr2-lite/es-de/usr/bin/es-de /opt/ktr2-lite/bin/retroarch /opt/ktr2-lite/cores/*.so; do

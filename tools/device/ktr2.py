@@ -371,7 +371,7 @@ def main(arguments=None):
     c = add('deploy-base', 'install files from rootfs-overlay/ into the base system, with backup')
     c.add_argument('name', help='name of the backup; an existing backup is not overwritten')
     c.add_argument('files', nargs='+', help='for example etc/init.d/ktr2-rcS')
-    add('deploy-boostd', 'compile and install ktr2_boostd.c, with backup')
+    add('deploy-boostd', 'compile ktr2_boostd.c in the build container and install it, with backup')
     c = add('install-root', 'install a built lite root over Wi-Fi and keep the current one; used after a reboot')
     c.add_argument('folder', nargs='?', default=REPO / 'out/lite-root', help='default: out/lite-root')
     add('rollback-root', 'swap the lite root with the previous one; used after a reboot')
@@ -390,7 +390,9 @@ def main(arguments=None):
         if a.action == 'deploy-base':
             return show(deploy_base(a.name, a.files, a.port))
         if a.action == 'deploy-boostd':
-            return show(run_script(ON_DEVICE / 'install-boostd.sh', [REPO / 'src/bootstrap/ktr2_boostd.c'],
+            if status := subprocess.run([REPO / 'tools/build/compile.sh', 'boostd']).returncode:
+                return status
+            return show(run_script(ON_DEVICE / 'install-boostd.sh', [REPO / 'out/bin/ktr2-boostd'],
                                    timeout=50, port=a.port))
         if a.action == 'install-root':
             return show(install_root(a.folder, a.port))

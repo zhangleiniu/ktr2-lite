@@ -34,14 +34,16 @@ This takes about one minute, and two or three the first time. It writes to `out/
 
 The script unpacks the base image, installs Ubuntu packages from a fixed
 [snapshot](https://snapshot.ubuntu.com), adds ES-DE, RetroArch and the cores, and copies
-`rootfs-lite-overlay/` over it. It leaves out Steam's 1 GB installation archive. It fails if a
+`rootfs-lite-overlay/` over it. It leaves out Steam's installation archive and libraries, unused
+firmware, and fonts for rare scripts. The root has no compiler or debugger; see
+[Compiling](#compiling-for-the-handheld). The build fails if a
 download has the wrong hash, the packages differ from `manifests/packages-lite.txt`, a library is
 missing, or RetroArch does not start. Repeated builds give identical archives.
 
 To install the result, connect the handheld by USB and to the same Wi-Fi as the computer:
 
 ```sh
-tools/device/ktr2.py install-root      # about four minutes
+tools/device/ktr2.py install-root      # about two minutes
 tools/device/ktr2.py reboot-report
 ```
 
@@ -59,6 +61,23 @@ tools/build/build-lite-root.sh --compare out/state/unpackaged-lite.txt
 
 The unpacked base system and the packages are cached in the Docker volume `ktr2-lite-build`,
 which can be deleted.
+
+## Compiling for the handheld
+
+```sh
+tools/build/compile.sh boostd    # done by ktr2.py deploy-boostd
+tools/build/compile.sh init      # also runs the tests of init.c
+```
+
+The programs are written to `out/bin/`. To prepare an `init_boot_a` image file on the device with the
+new `init`, without writing the partition:
+
+```sh
+tools/device/ktr2.py run tools/on-device/build-init.sh --upload out/bin/init --timeout 180
+```
+
+For debugging on the device, install a package such as `gdb` or `strace` in the lite root with `apt-get`.
+The next `install-root` removes it.
 
 ## USB console
 
@@ -85,15 +104,16 @@ cd tools/on-device
 | `ktr2.py rollback-root` | Swap the lite root with `rootfs.prev` | Lite root, after a reboot |
 | `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Lite root |
 | `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
-| `ktr2.py deploy-boostd` | Compile and install `ktr2_boostd.c`, with backup | Base system |
+| `ktr2.py deploy-boostd` | Compile `ktr2_boostd.c` on the computer and install it, with backup | Base system |
 | `ktr2.py boot-watch` | Read the console during a boot | No |
 | `ktr2.py reboot-report` | Reboot and print the boot timeline | Reboots |
 | `on-device/export-state.sh` | List packages, unpackaged files and hashes | No |
 | `on-device/shot.sh` | Capture the panel | No |
 | `on-device/steady.sh` | Sample the frame rate in test games | Changes the RetroArch settings, then restores them |
 | `on-device/fetch-test-roms.sh` | Download homebrew for testing | ROM folders |
-| `on-device/build-init.sh` | Build and test `init.c`, prepare an `init_boot_a` image file | No partition is written |
+| `on-device/build-init.sh` | Prepare an `init_boot_a` image file with a compiled `init` | No partition is written |
 | `build/build-lite-root.sh` | Build the lite root | Runs on the computer |
+| `build/compile.sh` | Compile `ktr2-boostd`, or `init` with its tests | Runs on the computer |
 | `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the computer |
 | `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |
 | `build_gamescope_noble_*.sh` | Upstream's gamescope build, for an ARM64 Ubuntu 24.04 container | Not run in this project |
