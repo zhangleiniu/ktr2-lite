@@ -41,6 +41,14 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   with them but has not been flashed.
 - **Put games directly in the system's folder:** ES-DE shows a folder per game as a folder.
 
+- **GameCube, Wii and PlayStation 2** (December 27): the `dolphin` and `armsx2` cores are installed and
+  in the build. Measured at native resolution: The Wind Waker holds its 30 fps through menus and
+  intro; Metroid Prime mostly reaches 32 to 47 of 60 fps in its title and menu, once 21; Genji reaches 49 to 60 of
+  60 fps in a cutscene drawn by the game, 33 to 60 elsewhere. No play sections were measured, and
+  no Wii game was run: the one tried was a truncated file.
+  `pcee2` gave 40 to 45 fps in the same Genji cutscene, so it is not installed. Holding the big cores
+  at 2.5 GHz did not help Metroid Prime.
+
 Not tested: audible sound (the output stream has a signal) and suspend.
 
 ## Next steps
@@ -77,6 +85,10 @@ Not tested: audible sound (the output stream has a signal) and suspend.
 
 ## Findings to keep
 
+- **Test keys sent while no game runs reach ES-DE,** also while it is stopped: it replays them when
+  resumed and starts games or opens the settings. Check that the game runs before each key, start only
+  when ES-DE has been up for 10 s, and restart ES-DE afterwards instead of resuming it.
+- **In western PlayStation 2 games the B button (cross) confirms** and A (circle) cancels.
 - **PPSSPP renames RetroArch's process to `Main`.** `pgrep -x retroarch` does not find it, which looks
   like a crash. Use `pgrep -f`.
 - **A game started with the environment of an earlier session runs unthrottled** (180 to 380 fps

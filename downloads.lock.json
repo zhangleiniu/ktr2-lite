@@ -3,16 +3,52 @@
   "files": [
     { "name": "ES-DE_aarch64-3.5.0.AppImage", "url": "https://packages.es-de.org/release/3.5.0/ES-DE_aarch64.AppImage", "sha256": "b6d34657842db89628d5bc42ed465b605108b45cb1d16b15332d6c9f60136a4b" },
     { "name": "2026-12-27_RetroArch.7z", "url": "https://buildbot.libretro.com/nightly/linux/aarch64/2026-12-27_RetroArch.7z", "sha256": "144163b26a1d8e577aebc1a17a68bd584d598bc5d9724ed3778896c4433f728d" },
-    { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": "531a17741a42e11d6f04dadded935ba4584307cc2f34f7223507c246360e65f2" }
+    { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": "531a17741a42e11d6f04dadded935ba4584307cc2f34f7223507c246360e65f2" },
+    { "name": "Dolphin.zip", "url": "https://buildbot.libretro.com/assets/system/Dolphin.zip", "sha256": "481cc55b92386be155e70812b5e0deb76a869bd6426714388f4dec7214a7618b" }
   ],
   "base": {
     "comment": "The base system: spflash/ in KTR2-Q10-Steam-Linux-20261206-OneClick.7z (SHA-256 1161d2df30c96c74d5224fd9481a7cbc22af78b6e80c5a50f55ad99649d2fc59) from the releases of fwz233-RE/KTR2-Q10-Steam-Linux. Put it in downloads/base/. Not fetched by tools/fetch-downloads.mjs.",
     "name": "userdata_q10_6g128_linux_20261206.simg",
     "sha256": "73e1e5f68c20c226d51b8db1adecd217afd0abf2e46388e470843b2080baf219"
   },
+  "armsx2_resources": {
+    "comment": "Shaders and the game database for the armsx2 core, which does not contain them.",
+    "url": "https://raw.githubusercontent.com/ARMSX2/ARMSX2/68122704675408cfb032120f91aada0998003a91/bin/resources/{file}",
+    "sha256": {
+      "GameIndex.yaml": "40cbf672e538c6257fa5702846664cba9694745136397f69d2aea0bc5271b194",
+      "shaders/common/ffx_a.h": "0f0c8c00504d1d2699c1631842193b416cd3b0b19778220a601b06119f788058",
+      "shaders/common/ffx_a_fsr1.h": "f60e2722fcd13989523b9164d776ab382b3692791767f3bf8bb19967f763f3fb",
+      "shaders/common/ffx_cas.h": "58e3eec49d30207287c9a6d692111bf5395f11a181bb40da5a81514f8c4c5a84",
+      "shaders/common/ffx_fsr1.h": "93c3922362ea7fc99cbcc698ca30c98de4f8c246d1fbb0b09e015ddef38ce3a5",
+      "shaders/common/fxaa.fx": "d349bea9357460e342b9b2c79d2d0cad9fbdc03c54a17a03533ddb613bfa3e59",
+      "shaders/opengl/cas.glsl": "3d5b9cef750ea8bedceef43c4c52215e8280abb81b5b8fa002007bb3f97f0506",
+      "shaders/opengl/convert.glsl": "77af9f33b0d2c90beac57afc0004f411754422e34cbc05b8db4cc24f13a63b49",
+      "shaders/opengl/imgui.glsl": "25978439553bbd959fe4eb5d03b739a3d697348458a7bac3df48556148f48027",
+      "shaders/opengl/interlace.glsl": "fd0016d36bda55fa2513bbb3f6af7a5d28cac1cc0579ebe57f1a62c310941b86",
+      "shaders/opengl/merge.glsl": "6cd2bc21890426b5430d44b28a89289bcc6fc9ecd632bb3a8eafb6c8b818499c",
+      "shaders/opengl/present.glsl": "f1c65051c2d0f0dc6ff4c91aa645d07df3bdceb4d3ef78e54b3d7540a4f2686a",
+      "shaders/opengl/shadeboost.glsl": "e7297a2e333bb1882bcf82d2a109a2ab033715cce1bba4934f42ec68370f0077",
+      "shaders/opengl/tfx_fs.glsl": "680423dd3dc25565aa17def1dc27e62c0748e52ca56aa344566f348a424c0d3c",
+      "shaders/opengl/tfx_vgs.glsl": "7c99243c4b8085ec5164aa20578fedfa6fece4ffa62876a583f8ba8c44140e60",
+      "shaders/vulkan/cas.glsl": "ea3f65c6d1b18abe23b42a3d9ddf48d787df287feef6cfac52ca6109d8852d97",
+      "shaders/vulkan/convert.glsl": "eac0ab64036d0a491a2da3b548b2c8736573e2aea0f59742fa21a36a226b0e7b",
+      "shaders/vulkan/fsr1.glsl": "41bececc6203e206583606ef388f15ab17d75b1d06a6f300cd796924d586a82f",
+      "shaders/vulkan/imgui.glsl": "372e33cccb520a987983dd897c51c6b7e609f16badd67d056a95799a7f768566",
+      "shaders/vulkan/interlace.glsl": "f6409bfa418d51427afd89231c5fbc4f127d6cda8b36a37e01819c8640e53046",
+      "shaders/vulkan/merge.glsl": "3c0eb665db06c289841829a6aa4716e46ce5ae8e08005a82ad4f3020bd8406e7",
+      "shaders/vulkan/present.glsl": "7a589f15060306fee99c4b9be92aa31cd19d96e0738e90c0cc8b10fbaa1550df",
+      "shaders/vulkan/sgsr.glsl": "70437cb54250c8fab4b1d8559bc878292d1ebfa766c8fc08201af22ee710bdd6",
+      "shaders/vulkan/shadeboost.glsl": "31ab20c5617e0bdd3e1afaf9cac2212586f94433f176ca30810a1fecf3f338e8",
+      "shaders/vulkan/stencil_counter.glsl": "6f278acd7329a51cdfce998ea9defa0f7164f85ab123b06782beead7dd99857f",
+      "shaders/vulkan/tfx.glsl": "6d0e3ee6fa1480844a2d614061ba8c94d53708e1cb382e4ac4a11b908d87f595",
+      "shaders/vulkan/tfx_runs.glsl": "175eada5a141c75bceb67c3364fb0d9b221b27a3c99cf252777f6dacfea075b1"
+    }
+  },
   "cores": {
     "url": "https://buildbot.libretro.com/nightly/linux/aarch64/latest/{core}_libretro.so.zip",
     "sha256": {
+      "armsx2": "2e828f266ae3edcd688a894bda76369b9a14943d398d3acb9be83a4f5bf13f18",
+      "dolphin": "0152258ef2b61e6986f26d93851813b997729ea591070e670a7d0372a8530a67",
       "fbneo": "d1afecac4823931b1ef00a756a3efc7a2fddf1b4d6ce2f6f3eb106ddaf676d84",
       "fceumm": "b0749f891c4c38b7d20e968e685527219a964d01ad80c3262be61f3063aaccde",
       "flycast": "57edac80039d8e7417bcd86e72975b1faaff03c1c5f98ead0e9c046bddac8128",

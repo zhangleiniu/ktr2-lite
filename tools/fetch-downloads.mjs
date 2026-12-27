@@ -14,6 +14,9 @@ const files = [
   ...Object.entries(lock.cores.sha256).map(([core, sha256]) => ({
     name: `cores/${core}_libretro.so`, url: lock.cores.url.replace('{core}', core), sha256, zipped: true,
   })),
+  ...Object.entries(lock.armsx2_resources.sha256).map(([file, sha256]) => ({
+    name: `pcsx2/resources/${file}`, url: lock.armsx2_resources.url.replace('{file}', file), sha256,
+  })),
 ];
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 

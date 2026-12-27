@@ -42,6 +42,7 @@ import concurrent.futures, hashlib, json, sys
 lock = json.load(open('/repo/downloads.lock.json'))
 want = {f['name']: f['sha256'] for f in lock['files']}
 want.update({f'cores/{c}_libretro.so': h for c, h in lock['cores']['sha256'].items()})
+want.update({f'pcsx2/resources/{f}': h for f, h in lock['armsx2_resources']['sha256'].items()})
 want['base/' + lock['base']['name']] = lock['base']['sha256']
 def check(item):
     name, sha256 = item
@@ -138,6 +139,8 @@ chown -R 0:0 "$L"
 ln -s /opt/ktr2-lite/bin/retroarch "$R/usr/local/bin/retroarch" # comes before Ubuntu's older one in PATH
 
 python3 -m zipfile -e /downloads/PPSSPP.zip "$R/usr/share/ktr2-lite/"
+python3 -m zipfile -e /downloads/Dolphin.zip "$R/usr/share/ktr2-lite/"
+cp -r /downloads/pcsx2 "$R/usr/share/ktr2-lite/"
 chown -R 0:0 "$R/usr/share/ktr2-lite"
 
 step 'installing the overlays'

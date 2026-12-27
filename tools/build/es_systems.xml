@@ -12,4 +12,14 @@
         <platform>ignore</platform>
         <theme>tools</theme>
     </system>
+    <!-- ES-DE 3.5.0 does not know the armsx2 core, which was faster here than pcee2. -->
+    <system>
+        <name>ps2</name>
+        <fullname>Sony PlayStation 2</fullname>
+        <path>%ROMPATH%/ps2</path>
+        <extension>.chd .CHD .cso .CSO .elf .ELF .gz .GZ .iso .ISO .m3u .M3U .zso .ZSO</extension>
+        <command label="ARMSX2">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/armsx2_libretro.so %ROM%</command>
+        <platform>ps2</platform>
+        <theme>ps2</theme>
+    </system>
 </systemList>
