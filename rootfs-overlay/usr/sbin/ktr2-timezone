@@ -1,0 +1,82 @@
+#!/bin/busybox sh
+# Applies the time zone chosen in Steam and derives the Wi-Fi country from it.
+#
+# / is read-only, so /etc/localtime and /etc/timezone are symlinks into /run/ktr2.
+# Steam -> steamos-set-timezone -> ktr2-steamos-manager writes /run/ktr2/timezone;
+# --watch notices that write, applies it and saves it on the Steam partition.
+#
+#   --boot     restore the saved zone (default Asia/Shanghai)
+#   --apply    apply and save /run/ktr2/timezone, then refresh the Wi-Fi country
+#   --watch    run --apply after every write to /run/ktr2/timezone
+#   --country  print the ISO country code, or 00 (world) when it is unknown.
+#              /run/media/steam/.ktr2/wifi-country overrides the derived value.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+BB=/bin/busybox
+RUN=/run/ktr2
+STORE=/run/media/steam/.ktr2
+ZONES=/usr/share/zoneinfo
+DEFAULT=Asia/Shanghai
+
+read_zone() {
+    zone=""
+    [ -r "$1" ] && read -r zone < "$1"
+    case "$zone" in
+        ''|/*|*..*|*[!A-Za-z0-9_+/-]*) return 1 ;;
+    esac
+    [ -f "$ZONES/$zone" ]
+}
+
+link_zone() {
+    $BB ln -sfn "$ZONES/$zone" "$RUN/localtime.new" && $BB mv -f "$RUN/localtime.new" "$RUN/localtime"
+}
+
+case "${1:-}" in
+    --boot)
+        read_zone "$STORE/timezone" || zone="$DEFAULT"
+        $BB printf '%s\n' "$zone" > "$RUN/timezone"
+        $BB chmod 0644 "$RUN/timezone"
+        link_zone
+        ;;
+    --apply)
+        read_zone "$RUN/timezone" || exit 1
+        link_zone || exit 1
+        if [ -d "$STORE" ]; then
+            $BB printf '%s\n' "$zone" > "$STORE/timezone.new" &&
+                $BB mv -f "$STORE/timezone.new" "$STORE/timezone"
+        fi
+        tune=/etc/NetworkManager/dispatcher.d/99-ktr2-wifi-tune
+        if [ -x "$tune" ] && [ "$($BB cat /sys/class/net/wlan0/operstate 2>/dev/null)" = up ]; then
+            "$tune" wlan0 up
+        fi
+        ;;
+    --watch)
+        exec python3 -c '
+import ctypes, os, subprocess, sys
+libc = ctypes.CDLL(None, use_errno=True)
+fd = libc.inotify_init1(os.O_CLOEXEC)
+IN_CLOSE_WRITE = 8
+if fd < 0 or libc.inotify_add_watch(fd, b"/run/ktr2/timezone", IN_CLOSE_WRITE) < 0:
+    sys.exit("inotify: " + os.strerror(ctypes.get_errno()))
+while True:
+    os.read(fd, 4096)
+    subprocess.call(["/usr/sbin/ktr2-timezone", "--apply"])
+'
+        ;;
+    --country)
+        code=""
+        [ -r "$STORE/wifi-country" ] && read -r code < "$STORE/wifi-country"
+        case "$code" in
+            [A-Z][A-Z]) ;;
+            *)
+                code=""
+                read_zone "$RUN/timezone" &&
+                    code="$($BB awk -F '\t' -v z="$zone" '$3 == z {print $1; exit}' "$ZONES/zone.tab" 2>/dev/null)"
+                ;;
+        esac
+        $BB printf '%s\n' "${code:-00}"
+        ;;
+    *)
+        echo 'Usage: ktr2-timezone --boot | --apply | --watch | --country' >&2
+        exit 2
+        ;;
+esac
