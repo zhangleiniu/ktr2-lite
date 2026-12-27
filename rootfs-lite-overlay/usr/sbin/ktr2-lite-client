@@ -8,8 +8,6 @@ export LD_LIBRARY_PATH=/opt/ktr2/panvk/lib
 export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink LIBGL_KOPPER_DRI2=1
 export SDL_VIDEODRIVER=x11 SDL_GAMECONTROLLER_USE_BUTTON_LABELS=0
 export SDL_GAMECONTROLLERCONFIG="$($BB cat /etc/ktr2-lite/gamecontroller.txt)"
-# The hotkey pad would otherwise show up as a second controller.
-export SDL_GAMECONTROLLER_IGNORE_DEVICES=0x045e/0x028e
 
 RA="$HOME/.config/retroarch"; ES="$HOME/ES-DE"
 $BB mkdir -p "$RA/autoconfig/sdl2" "$RA/system/dolphin-emu" "$RA/system/pcsx2/bios" "$RA/saves" "$RA/states" "$ES/settings" "$ES/custom_systems" "$HOME/ROMs"
@@ -17,7 +15,7 @@ $BB mkdir -p "$RA/autoconfig/sdl2" "$RA/system/dolphin-emu" "$RA/system/pcsx2/bi
 [ -e "$RA/system/PPSSPP" ] || $BB ln -sfn /usr/share/ktr2-lite/PPSSPP "$RA/system/PPSSPP"
 [ -e "$RA/system/dolphin-emu/Sys" ] || $BB ln -sfn /usr/share/ktr2-lite/dolphin-emu/Sys "$RA/system/dolphin-emu/Sys"
 [ -e "$RA/system/pcsx2/resources" ] || $BB ln -sfn /usr/share/ktr2-lite/pcsx2/resources "$RA/system/pcsx2/resources"
-[ -f "$RA/retroarch.cfg" ] || $BB cp /etc/ktr2-lite/retroarch.cfg "$RA/retroarch.cfg"
+/usr/sbin/ktr2-lite-config /etc/ktr2-lite "$HOME"
 $BB cp /etc/ktr2-lite/kt-controller.cfg "$RA/autoconfig/sdl2/KT Controller.cfg"
 [ -f "$ES/settings/es_settings.xml" ] || $BB sed "s|@HOME@|$HOME|g" /etc/ktr2-lite/es_settings.xml > "$ES/settings/es_settings.xml"
 $BB cp /etc/ktr2-lite/es_systems.xml "$ES/custom_systems/es_systems.xml"

@@ -1,0 +1,29 @@
+#!/bin/busybox sh
+# Brings new versions of our RetroArch settings to the user's files. usage: ktr2-lite-config <defaults> <home>
+# A setting or remap file is written once when our version of it changes, so changes made on the
+# device stay. RetroArch must not run, because it writes its settings when it ends.
+BB=/bin/busybox
+D=$1 RA=$2/.config/retroarch LAST=$2/.config/ktr2-lite/defaults
+$BB mkdir -p "$RA" "$LAST"
+
+if [ ! -f "$RA/retroarch.cfg" ]; then
+    $BB cp "$D/retroarch.cfg" "$RA/retroarch.cfg" && $BB cp "$D/retroarch.cfg" "$LAST/"
+elif ! $BB cmp -s "$D/retroarch.cfg" "$LAST/retroarch.cfg"; then
+    [ -f "$LAST/retroarch.cfg" ] || : > "$LAST/retroarch.cfg"
+    $BB awk -v last="$LAST/retroarch.cfg" -v ours="$D/retroarch.cfg" '
+        FILENAME == last { old[$0]; next }
+        FILENAME == ours { if (!($0 in old)) new[$1] = $0; next }
+        $1 in new { print new[$1]; delete new[$1]; next }
+        { print }
+        END { for (k in new) print new[k] }
+    ' "$LAST/retroarch.cfg" "$D/retroarch.cfg" "$RA/retroarch.cfg" > "$RA/retroarch.cfg.new" &&
+        [ -s "$RA/retroarch.cfg.new" ] && $BB mv "$RA/retroarch.cfg.new" "$RA/retroarch.cfg" &&
+        $BB cp "$D/retroarch.cfg" "$LAST/"
+fi
+
+cd "$D/remaps" || exit
+for f in */*.rmp; do
+    $BB cmp -s "$f" "$LAST/remaps/$f" && continue
+    $BB mkdir -p "$RA/config/remaps/${f%/*}" "$LAST/remaps/${f%/*}"
+    $BB cp "$f" "$RA/config/remaps/$f" && $BB cp "$f" "$LAST/remaps/$f"
+done

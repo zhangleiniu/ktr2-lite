@@ -51,9 +51,13 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   `pcee2` gave 40 to 45 fps in the same Genji cutscene, so it is not installed. Holding the big cores
   at 2.5 GHz did not help Metroid Prime.
 
+- **Controls** (December 27): a button of its own, Fn, for shortcuts instead of Select, GameCube buttons as printed, and a
+  DualShock for PlayStation. See [CONTROLS.md](CONTROLS.md). `ktr2-inputd` no longer types Steam's Ctrl+1 and Ctrl+2.
+  Tested with injected events in mGBA, `pcsx_rearmed`, `dolphin` and `ktr2-settings`; not yet by hand or after a cold start.
+
 - **The image in `out/image/`** was built on December 27 with everything above and the fixes of step 3a. It
   has not been flashed; the device has the same changes, installed one by one. It lacks the later
-  changes to sleep (sound after waking, pausing emulators); build it again before flashing.
+  changes to sleep (sound after waking, pausing emulators) and to the controls; build it again before flashing.
 - **Sound and suspend work,** reported by the owner on December 27. Battery drain in suspend has not been
   measured.
 
@@ -73,8 +77,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
      instead of blocking for a minute. The earlier hang came, by elimination, from a test that wrote `mem`
      directly; see the findings.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
-   work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
-   by hand.
+   work (December 27), as do sound and suspend. Still open: start-up by stopwatch, the settings
+   by hand, and the new button layout.
 5. [x] Install a built root on the device over Wi-Fi, next to the current one. Swapping the two
    directories back was tested, but not a boot from the old one afterwards.
 6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
@@ -92,6 +96,7 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 |---|---|
 | `swanstation` shows a white screen without a PlayStation BIOS | Works with one. The default, `pcsx_rearmed`, has a built-in substitute (upstream's claim, not tested here) |
 | `mupen64plus_next` crashes with the Flappy Bird homebrew | Open |
+| The Wind Waker lost the GPU once within a minute (`CSF group 0 fatal error`) | Open. RetroArch recovered by itself and showed "KT Controller disconnected"; not seen in three further runs |
 | Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
 | Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
 | Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, on the device since December 27; not tested separately |
@@ -141,7 +146,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 - **Test keys sent while no game runs reach ES-DE,** also while it is stopped: it replays them when
   resumed and starts games or opens the settings. Check that the game runs before each key, start only
   when ES-DE has been up for 10 s, and restart ES-DE afterwards instead of resuming it.
-- **In western PlayStation 2 games the B button (cross) confirms** and A (circle) cancels.
+- **In western PlayStation 2 games cross confirms,** the button marked A, and circle (B) cancels. Japanese games
+  often use circle to confirm.
 - **PPSSPP renames RetroArch's process to `Main`.** `pgrep -x retroarch` does not find it, which looks
   like a crash. Use `pgrep -f`.
 - **A game started with the environment of an earlier session runs unthrottled** (180 to 380 fps

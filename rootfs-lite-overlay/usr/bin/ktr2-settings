@@ -244,7 +244,7 @@ class Display:
 
 DIRECTIONS = 'up', 'down', 'left', 'right'
 BUTTONS = {0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'select', 6: 'start', 9: 'l1', 10: 'r1',
-           11: 'up', 12: 'down', 13: 'left', 14: 'right'}
+           11: 'up', 12: 'down', 13: 'left', 14: 'right', 15: 'fn'}
 
 
 class Input:
@@ -279,7 +279,7 @@ class Input:
                 return []
             self.down.add(name)
             # The same buttons leave a game.
-            return ['quit'] if {'select', 'start'} <= self.down else self.press(name)
+            return ['quit'] if {'fn', 'start'} <= self.down else self.press(name)
         elif kind == 0x650 and e[12] in (0, 1):  # left stick
             value, = struct.unpack_from('h', e, 16)
             names = ('left', 'right') if e[12] == 0 else ('up', 'down')

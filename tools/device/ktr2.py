@@ -32,7 +32,7 @@ ON_DEVICE = REPO / 'tools/on-device'
 USB_ID = (0x1d6b, 0x0102)
 PROMPT = r'[#$] \s*$'
 NAME = r'[\w.-]+'
-DAEMONS = {'boostd': '', 'powerbuttond': '--enable-poweroff'}  # and the arguments they start with
+DAEMONS = {'boostd': '', 'inputd': '', 'powerbuttond': '--enable-poweroff'}  # and the arguments they start with
 
 
 class ConsoleError(Exception):

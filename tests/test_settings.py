@@ -2,6 +2,7 @@
 """Tests rootfs-lite-overlay/usr/bin/ktr2-settings without a display, nmcli or wpctl. Run with tests/run.sh."""
 import importlib.machinery
 import importlib.util
+import struct
 import tempfile
 import time
 import unittest
@@ -63,6 +64,17 @@ class Networks(unittest.TestCase):
         self.assertIsNone(settings.password_problem('WPA3', 'short'))
         self.assertIsNone(settings.password_problem('WPA2', 'a' * 64))
         self.assertTrue(settings.password_problem('WPA2', 'z' * 64))
+
+
+class Buttons(unittest.TestCase):
+    def test_fn_and_start_quit(self):
+        pad = settings.Input(None)
+
+        def press(button):
+            pad.event = mock.Mock(raw=struct.pack('IIiB', 0x651, 0, 0, button).ljust(64, b'\0'))
+            return pad.translate()
+        self.assertEqual([press(4), press(6)], [['select'], ['start']])
+        self.assertEqual(press(15), ['quit'])
 
 
 class Navigation(unittest.TestCase):
