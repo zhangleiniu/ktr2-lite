@@ -414,7 +414,9 @@ static int insert_module(int fd, const char *path, bool bounded)
         if (elapsed >= 1000 && elapsed % 2000 < 100)
             logmsg("module still waiting: path=%s child=%ld elapsed_ms=%lld",
                    path, (long)child, elapsed);
-        usleep(100000);
+        /* Most modules load within a few ms. Polling every 100 ms cost about
+         * 13 s per boot over some 130 modules. */
+        usleep(elapsed < 1000 ? 1000 : 100000);
     }
     int timeout_errno = ETIMEDOUT;
     if (kill(child, SIGKILL) < 0 && errno != ESRCH) timeout_errno = errno;
@@ -542,11 +544,11 @@ static int conninfra_coldboot(void)
      * on that failure; a killed D-state child cannot be synchronously reaped. */
     int status = 0;
     bool done = false;
-    for (int attempt = 0; attempt < CONNINFRA_LOADER_TIMEOUT_MS / 100; attempt++) {
+    for (int attempt = 0; attempt < CONNINFRA_LOADER_TIMEOUT_MS / 10; attempt++) {
         pid_t result = waitpid(child, &status, WNOHANG);
         if (result == child) { done = true; break; }
         if (result < 0 && errno != EINTR) break;
-        usleep(100000);
+        usleep(10000);
     }
     if (!done) {
         kill(child, SIGKILL);
@@ -1730,7 +1732,14 @@ static int handoff_root(const char *device, bool internal)
      * CLOEXEC closes remaining diagnostics; never keep a second USB log writer.
      * ConfigFS is moved with /dev,/sys so the bound gadget remains controllable
      * after chroot instead of becoming an orphaned kernel gadget. */
-    if (usb_log >= 0) { close(usb_log); usb_log = -1; }
+    if (usb_log >= 0) {
+        /* The last close of ttyGS0 waits up to 15 s for a host that does not
+         * read. Let a child do it so the handoff never blocks. */
+        pid_t closer = fork();
+        if (closer == 0) { close(usb_log); _exit(0); }
+        close(usb_log);
+        usb_log = -1;
+    }
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
         char source[32], target[64];
         snprintf(source, sizeof(source), "/%s", dirs[i]);
