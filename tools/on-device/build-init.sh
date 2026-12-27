@@ -1,6 +1,6 @@
 # Builds init.c in the lite root, runs its tests, and prepares a copy of the current init_boot_a
 # with only /init replaced. It reads the partition and never writes it.
-# usage: run.ps1 -Script build-init.sh -Upload src/bootstrap -TimeoutSec 180
+# usage: ktr2.py run build-init.sh --upload src/bootstrap --timeout 180
 # Result: /run/media/steam/lite/init-boot-<time>/ with both images and flash.sh, which needs a separate decision.
 P=$(basename "$(dirname "$(grep -lx PARTNAME=init_boot_a /sys/class/block/*/uevent)")"); [ -b "/dev/$P" ] || { echo 'init_boot_a not found'; exit 1; }
 L=/run/media/steam/lite; R=$L/rootfs; W=$R/var/cache/ktr2-build; O=$L/init-boot-$(date +%Y%m%d-%H%M%S)

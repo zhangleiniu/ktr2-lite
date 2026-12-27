@@ -1,5 +1,5 @@
 # Launches test games in the running session and samples the frame rate after the input boost has ended.
-# usage: run.ps1 -Script steady.sh -Upload scanout.py,pad.py -Vars @{GAMES="snes psp dc"} -OutDir <dir> -TimeoutSec 75
+# usage: ktr2.py run steady.sh --upload scanout.py --upload pad.py --var GAMES="snes psp dc" --out <dir> --timeout 75
 L=/run/media/steam/lite; R=$L/rootfs; H=$L/home; C=$H/.config/retroarch/retroarch.cfg
 cp $C /run/ktr2/ra.good2; sed -i '/^fps_show\|^fps_update_interval/d' $C; printf 'fps_show = "true"\nfps_update_interval = "20"\n' >> $C
 tr '\0' '\n' < /proc/$(pgrep -x es-de)/environ | grep -E '^[A-Z_0-9]+=' > /run/ktr2/lite.env; chmod 644 /run/ktr2/lite.env

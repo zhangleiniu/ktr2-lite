@@ -1,5 +1,6 @@
 # Read-only: records what the hand-built lite root contains, so that it can be rebuilt.
-# usage: run.ps1 -Script export-state.sh -OutDir <dir> -TimeoutSec 60
+# usage: ktr2.py run export-state.sh --out <dir>
+# tools/build/lite-root.sh also uses the unpackaged() function.
 # Network profiles, accounts, keys and caches are left out; file names there can be private.
 L=/run/media/steam/lite; R=$L/rootfs; O=$(mktemp -d /run/ktr2/state.XXXX)
 

@@ -1,4 +1,4 @@
-# Run through tools/device/deploy-boostd.ps1.
+# Run through: tools/device/ktr2.py deploy-boostd
 set -e
 R=/run/media/steam/lite/rootfs; B=/run/media/steam/.ktr2/debug/before-boostd; W=$R/var/cache/ktr2-build; D=/usr/sbin/ktr2-boostd
 mkdir -p $B $W; [ -e $B/ktr2-boostd ] || cp -p $D $B/ktr2-boostd
