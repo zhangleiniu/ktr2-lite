@@ -21,6 +21,7 @@ command -v docker >/dev/null || { echo 'docker not found' >&2; exit 1; }
 mkdir -p "$out"
 
 "$repo/tools/build/compile.sh" boostd
+"$repo/tools/build/compile.sh" powerbuttond
 docker build -q --platform linux/arm64 -t ktr2-lite-build "$repo/tools/build" >/dev/null
 # --privileged: the script mounts the base image, and /proc in the new root.
 # The volume caches the unpacked base system and the Ubuntu packages; it can be deleted.

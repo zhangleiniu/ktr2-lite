@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Compiles programs for the handheld in the ARM64 Ubuntu 24.04 container, because the lite root
 # has no compiler.
-# usage: tools/build/compile.sh boostd|init
-# Writes out/bin/ktr2-boostd, or out/bin/init after running its tests. Never touches the handheld.
+# usage: tools/build/compile.sh boostd|powerbuttond|init
+# Writes out/bin/ktr2-boostd, out/bin/ktr2-powerbuttond, or out/bin/init after running its tests. Never touches the handheld.
 set -euo pipefail
 if [ ! -f /.dockerenv ]; then
     PATH=$PATH:$HOME/.orbstack/bin # where OrbStack puts docker
     repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-    case "${1:-}" in boostd|init) ;; *) sed -n 's/^# //p' "$0"; exit 2 ;; esac
+    case "${1:-}" in boostd|powerbuttond|init) ;; *) sed -n 's/^# //p' "$0"; exit 2 ;; esac
     command -v docker >/dev/null || { echo 'docker not found' >&2; exit 1; }
     mkdir -p "$repo/out/bin"
     docker build -q --platform linux/arm64 -t ktr2-lite-build "$repo/tools/build" >/dev/null
@@ -22,6 +22,11 @@ boostd)
     gcc -O2 -Wall -Wextra -Wno-unused-result -D_FORTIFY_SOURCE=2 ktr2_boostd.c -o ktr2-boostd -ldl
     strip ktr2-boostd
     install -m 755 ktr2-boostd /out/
+    ;;
+powerbuttond)
+    gcc -O2 -Wall -Wextra -Wno-unused-result -static ktr2_powerbuttond.c -o ktr2-powerbuttond
+    strip ktr2-powerbuttond
+    install -m 755 ktr2-powerbuttond /out/
     ;;
 init)
     export SOURCE_DATE_EPOCH=1791547200

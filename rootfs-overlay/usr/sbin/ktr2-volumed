@@ -328,13 +328,16 @@ class MT6369AudioGuard:
             run_amixer(self.card, ["cset", "name=LOL Mux", "Open"])
             run_amixer(self.card, ["cset", "name=RCV Mux", "Open"])
             self._set_hplr_mux(HPLR_MUX_DUAL_SPEAKER, "Loud DualSPK Playback")
-            run_amixer(self.card, ["cset", "name=Ext_Speaker_Amp Switch", "1"])
-            self._set_oca_pa(True)
         try:
             if self.numid_hp is not None:
                 self._write_pair(self.numid_hp, hp_g, hp_g)
         except OSError:
             pass
+        if not self.hp_plugged:
+            # Amplifiers last, after the DAC and its gain have settled: they amplify every step before.
+            time.sleep(0.05)
+            run_amixer(self.card, ["cset", "name=Ext_Speaker_Amp Switch", "1"])
+            self._set_oca_pa(True)
 
     def tick(self):
         sleeping = os.path.exists(SLEEPING_FILE)

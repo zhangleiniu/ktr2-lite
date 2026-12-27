@@ -7,7 +7,7 @@ set -euo pipefail
 # manifests/packages-lite.txt must match the result; change both together.
 SNAPSHOT=20261227T050000Z
 # The programs of this project replace the base system's: rootfs-overlay/, rootfs-lite-overlay/ and
-# the compiled ktr2-boostd. The result starts the device and contains the session.
+# the compiled ktr2-boostd and ktr2-powerbuttond. The result starts the device and contains the session.
 # Used by the session, or by the tools in tools/on-device/ (imagemagick, lz4). The ppsspp core needs
 # libopengl0, ktr2-settings needs libsdl2-ttf, RetroArch needs libv4l and libxinerama1. Programs are compiled by compile.sh, not on the device.
 PACKAGES="ca-certificates curl fonts-noto-cjk imagemagick libopengl0 libretro-core-info
@@ -144,7 +144,7 @@ cp -r /downloads/pcsx2 "$R/usr/share/ktr2-lite/"
 chown -R 0:0 "$R/usr/share/ktr2-lite"
 
 step 'installing the overlays'
-install -m 755 /repo/out/bin/ktr2-boostd "$R/usr/sbin/ktr2-boostd"
+install -m 755 /repo/out/bin/ktr2-boostd /repo/out/bin/ktr2-powerbuttond "$R/usr/sbin/"
 for overlay in rootfs-overlay rootfs-lite-overlay; do
 cd "/repo/$overlay"
 find . -type f ! -path ./etc/ktr2-local-login | while read -r f; do # that file disables the USB console

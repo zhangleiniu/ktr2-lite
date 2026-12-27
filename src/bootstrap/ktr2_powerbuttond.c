@@ -30,7 +30,7 @@
  *        triggering mtk_disp_notify UNBLANK (touch, gamepad MCU mcu_resume, fan, Connsys).
  *     2. Brings any offline CPUs online, restores CPU/GPU ranges & ktr2-boostd profile.
  *     3. SIGCONTs active games / Steam UI, ungrabs touch & gamepad, restores backlight,
- *        and asynchronously restores audio muxes & Wi-Fi power_save preference.
+ *        and restores the Wi-Fi power_save preference. ktr2-volumed restores the audio.
  *
  *   Long hold KEY_POWER (>= 3.0s continuous):
  *     Cleanly syncs filesystems and executes poweroff -f.
@@ -739,37 +739,11 @@ static void exit_sleep(int *grab_touch_fd, int *grab_pad_fd, const char *dev_pat
     snprintf(bl_s, sizeof(bl_s), "%d", bl);
     write_sysfs_str(PATH_BL, bl_s);
 
-    /* 7. Restore MT6369 DAC muxes, analog gains, speaker PA switch & Wi-Fi state in background */
-    if (want_wifi_powersave_on_awake()) {
-        int rc1 = system(
-            "(amixer -c 0 cset name='HPL Mux' 'Audio Playback' >/dev/null 2>&1; "
-            " amixer -c 0 cset name='HPR Mux' 'Audio Playback' >/dev/null 2>&1; "
-            " if /bin/busybox grep -q 'route=headphone' /run/ktr2/volume.status 2>/dev/null; then "
-            "   amixer -c 0 cset name='LOL Mux' 'Open' >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Ext_Speaker_Amp Switch' 0 >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Headset Volume' 8,8 >/dev/null 2>&1; "
-            " else "
-            "   amixer -c 0 cset name='LOL Mux' 'Playback' >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Lineout Volume' 6,6 >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Headset Volume' 6,6 >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Ext_Speaker_Amp Switch' 1 >/dev/null 2>&1; "
-            " fi) &");
-        (void)rc1;
-    } else {
-        int rc1 = system(
-            "(amixer -c 0 cset name='HPL Mux' 'Audio Playback' >/dev/null 2>&1; "
-            " amixer -c 0 cset name='HPR Mux' 'Audio Playback' >/dev/null 2>&1; "
-            " if /bin/busybox grep -q 'route=headphone' /run/ktr2/volume.status 2>/dev/null; then "
-            "   amixer -c 0 cset name='LOL Mux' 'Open' >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Ext_Speaker_Amp Switch' 0 >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Headset Volume' 8,8 >/dev/null 2>&1; "
-            " else "
-            "   amixer -c 0 cset name='LOL Mux' 'Playback' >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Lineout Volume' 6,6 >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Headset Volume' 6,6 >/dev/null 2>&1; "
-            "   amixer -c 0 cset name='Ext_Speaker_Amp Switch' 1 >/dev/null 2>&1; "
-            " fi; "
-            " iw dev wlan0 set power_save off >/dev/null 2>&1) &");
+    /* 7. Restore the Wi-Fi state in the background. ktr2-volumed alone restores the sound, when
+     *    PATH_SLEEPING is gone: doing it here as well set another route and switched the speaker
+     *    amplifiers on, off and on again, with a pop. */
+    if (!want_wifi_powersave_on_awake()) {
+        int rc1 = system("iw dev wlan0 set power_save off >/dev/null 2>&1 &");
         (void)rc1;
     }
 

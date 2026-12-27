@@ -52,7 +52,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   at 2.5 GHz did not help Metroid Prime.
 
 - **The image in `out/image/`** was built on December 27 with everything above and the fixes of step 3a. It
-  has not been flashed; the device has the same changes, installed one by one.
+  has not been flashed; the device has the same changes, installed one by one. It lacks the later
+  change to the sound after waking; build it again before flashing.
 - **Sound and suspend work,** reported by the owner on December 27. Battery drain in suspend has not been
   measured.
 
@@ -94,12 +95,21 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 | Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
 | Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
 | Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, on the device since December 27; not tested separately |
-| Short pops from the speaker, about one per suspend | Heard by the owner in the USB test. Probably `ktr2-powerbuttond` switching the amplifier; not examined |
+| Sleep does not pause emulators | `ktr2-powerbuttond` stops only Steam and Wine programs by name. With USB attached to a computer, where the sleep is only light, ES-DE went on running (measured, about 60 % of a core). In real suspend the kernel freezes everything, so a game should only run on for the moment before it (from the code, not measured). Open |
 | USB does not come back after `ktr2-suspend --deep` | Only this test mode detaches USB. Unplug the cable and plug it in again |
 | Shutting down for a restart took 6 to 11 s twice, but 29 s and an estimated 40 s in two others | Open; start-up was not affected |
 
 ## Findings to keep
 
+- **Each wake-up switched the speaker amplifiers on, off and on again within 0.5 to 0.8 s** (measured with the
+  kernel's `asoc` trace events). `ktr2-powerbuttond` restored a route of its own, which `ktr2-volumed`
+  then replaced. Now only `ktr2-volumed` restores the sound, with the amplifiers last: one switch-on per
+  wake-up, about 55 ms after the DAC. Traced in the light sleep used with USB; the owner then heard no
+  pops. The fault came with the base release. With headphones the route, gain and amplifier state are the
+  same before and after a light sleep.
+- **Clocks, governors, fan, Wi-Fi power saving and brightness are also set by several programs,** but were the
+  same before and after a light sleep with ES-DE (December 27). Only `Xwayland` differs: cores 4-5
+  instead of 4-7 afterwards; the effect was not measured.
 - **The sticks report false positions until 9 to 12 s after power-on.** The left one jumps between centre
   and far left/up every 4 ms, the right one stays far left/up. ES-DE used to start later than that. Now
   `ktr2-stick-guard` holds the gamepad until about 12.5 s, so the menu does not react before that.
@@ -110,7 +120,7 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   avoids it, but leaves the domains `cam-vcore`, `cam-ccu` and `cam-ccu-ao` on. The suspend counters are the
   same with and without the skipping; the power use is not measured.
 - **Never write `mem` to `/sys/power/state` directly; test with `ktr2-suspend --deep --rtc 20`.** The direct
-  write hung the device once. `ktr2-powerbuttond` first turns the display off, stops the game, detaches USB
+  write hung the device once. `ktr2-powerbuttond` first turns the display off, stops Steam and Wine games, detaches USB
   in this mode, and keeps the INFRA power domain on, without which the chip hangs in suspend according to upstream's
   comment. Which of these was missing is not known: the hang was not repeated on purpose.
 - **Two traps when examining suspend:** reading `/sys/power/wakeup_count` blocks the console while a wake-up

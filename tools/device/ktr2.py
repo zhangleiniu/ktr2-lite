@@ -32,6 +32,7 @@ ON_DEVICE = REPO / 'tools/on-device'
 USB_ID = (0x1d6b, 0x0102)
 PROMPT = r'[#$] \s*$'
 NAME = r'[\w.-]+'
+DAEMONS = {'boostd': '', 'powerbuttond': '--enable-poweroff'}  # and the arguments they start with
 
 
 class ConsoleError(Exception):
@@ -389,7 +390,8 @@ def main(arguments=None):
     c = add('deploy-base', 'install files from rootfs-overlay/ into the base system, with backup')
     c.add_argument('name', help='name of the backup; an existing backup is not overwritten')
     c.add_argument('files', nargs='+', help='for example etc/init.d/ktr2-rcS')
-    add('deploy-boostd', 'compile ktr2_boostd.c in the build container and install it, with backup')
+    for daemon in DAEMONS:
+        add(f'deploy-{daemon}', f'compile ktr2_{daemon}.c in the build container and install it, with backup')
     c = add('install-root', 'install a built root over Wi-Fi as trial root for the session and keep the current one; used after a reboot')
     c.add_argument('folder', nargs='?', default=REPO / 'out/lite-root', help='default: out/lite-root')
     add('rollback-root', 'swap the trial root with the previous one, or stop using it; used after a reboot')
@@ -411,11 +413,11 @@ def main(arguments=None):
             return show(deploy_lite(a.port))
         if a.action == 'deploy-base':
             return show(deploy_base(a.name, a.files, a.port))
-        if a.action == 'deploy-boostd':
-            if status := subprocess.run([REPO / 'tools/build/compile.sh', 'boostd']).returncode:
+        if (daemon := a.action.removeprefix('deploy-')) in DAEMONS:
+            if status := subprocess.run([REPO / 'tools/build/compile.sh', daemon]).returncode:
                 return status
-            return show(run_script(ON_DEVICE / 'install-boostd.sh', [REPO / 'out/bin/ktr2-boostd'],
-                                   timeout=50, port=a.port))
+            return show(run_script(ON_DEVICE / 'install-daemon.sh', [REPO / f'out/bin/ktr2-{daemon}'],
+                                   variables={'NAME': daemon, 'ARGS': DAEMONS[daemon]}, timeout=50, port=a.port))
         if a.action == 'install-root':
             return show(install_root(a.folder, a.port))
         if a.action == 'flash-userdata':
