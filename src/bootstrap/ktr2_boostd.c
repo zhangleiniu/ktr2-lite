@@ -16,8 +16,10 @@
  *        Cortex-A55 little cores (0-3) at nice 0.
  *      - Restores steamwebhelper big-core layout and drops back to low-power
  *        idle 4s after exiting back to Steam UI.
- * 3. While only an emulator is running (KTR2 Lite session): a moderate profile.
- *    schedutil CPU clocks, no pinning, and a fixed GPU clock that is just high
+ * 3. While only an emulator or ES-DE is running (KTR2 Lite session): a moderate
+ *    profile. ES-DE needs it too: it redraws constantly, and at the idle GPU
+ *    clock its menu falls from 60 to 15 fps. It also gets the highest memory clock.
+ *    Schedutil CPU clocks, no pinning, and a fixed GPU clock that is just high
  *    enough for gamescope to compose every frame, raised only under GPU load.
  */
 #define _GNU_SOURCE
@@ -352,6 +354,8 @@ static int query_steam_ui_focused(void) {
 }
 
 static int g_emu_level = 0;
+enum { EMU_NONE, EMU_FRONTEND, EMU_GAME };
+static int g_emu_kind = EMU_NONE;
 static int g_emu_avg = 0; /* percent * 16 */
 static uint64_t g_emu_tune_from = 0;
 static uint64_t g_emu_calm_since = 0;
@@ -384,7 +388,8 @@ static void apply_emulator_profile(void) {
     write_sysfs(PATH_CPU4_GOV, "schedutil");
     write_sysfs(PATH_CPU0_GOV, "schedutil");
     write_sysfs(PATH_SCHED_EAS, "1");
-    write_sysfs(PATH_DDR_OPP, "255");
+    /* Measured at 775 MHz: ES-DE gets 53 fps with automatic memory clocks, 59 with the highest. */
+    write_sysfs(PATH_DDR_OPP, g_emu_kind == EMU_FRONTEND && full_ddr ? "0" : "255");
     write_sysfs(PATH_MALI_POWER_POLICY, "coarse_demand");
     write_sysfs_int(PATH_GPU_CEIL, gpu_ceil);
     write_sysfs_int(PATH_GPU_FIX, g_cfg.gpu_manual ? mhz_to_closest_opp(g_cfg.gpu_mhz)
@@ -486,15 +491,17 @@ static int read_small_file(const char *path, char *buf, size_t cap, int nul_to_s
 }
 
 /* By executable, not by comm: PPSSPP renames RetroArch's main thread. */
-static int is_emulator_process(pid_t pid) {
+static int emulator_kind(pid_t pid) {
     char link[64], exe[256];
     snprintf(link, sizeof(link), "/proc/%d/exe", (int)pid);
     ssize_t n = readlink(link, exe, sizeof(exe) - 1);
     if (n <= 0)
-        return 0;
+        return EMU_NONE;
     exe[n] = '\0';
     const char *name = strrchr(exe, '/');
     name = name ? name + 1 : exe;
+    if (strcmp(name, "es-de") == 0)
+        return EMU_FRONTEND;
     static const char *const emulators[] = {
         "retroarch", "PPSSPPSDL", "dolphin-emu", "dolphin-emu-nogui", "flycast",
         "melonDS", "duckstation-qt", "duckstation-nogui", "mupen64plus",
@@ -502,9 +509,9 @@ static int is_emulator_process(pid_t pid) {
     };
     for (int i = 0; emulators[i]; i++) {
         if (strcmp(name, emulators[i]) == 0)
-            return 1;
+            return EMU_GAME;
     }
-    return 0;
+    return EMU_NONE;
 }
 
 /* Raises the fixed GPU clock when the emulator itself loads the GPU, and lowers
@@ -681,7 +688,7 @@ static void adjust_steamwebhelper_for_mode(int game_mode) {
 }
 
 static int scan_active_games(int ui_focused, int *emulator) {
-    *emulator = 0;
+    *emulator = EMU_NONE;
     DIR *d = opendir("/proc");
     if (!d)
         return 0;
@@ -703,8 +710,10 @@ static int scan_active_games(int ui_focused, int *emulator) {
         if (read_small_file(path, comm, sizeof(comm), 0) <= 0)
             continue;
 
-        if (is_emulator_process(pid)) {
-            *emulator = 1;
+        int kind = emulator_kind(pid);
+        if (kind != EMU_NONE) {
+            if (kind > *emulator)
+                *emulator = kind; /* ES-DE keeps running behind a game */
             continue;
         }
 
@@ -812,7 +821,7 @@ int main(void) {
 
     int boosted = 0;
     int game_active = 0;
-    int emulator = 0;
+    int emulator = EMU_NONE;
     uint64_t last_emu_tune = 0;
     int was_sleeping = 0;
     int ui_focused = 0;
@@ -866,10 +875,12 @@ int main(void) {
             int prev_emulator = emulator;
             game_active = scan_active_games(ui_focused, &emulator);
             if (game_active)
-                emulator = 0; /* the full game profile wins */
+                emulator = EMU_NONE; /* the full game profile wins */
             if (emulator != prev_emulator) {
-                fprintf(stderr, "ktr2-boostd: emulator %s\n", emulator ? "active" : "exited");
+                fprintf(stderr, "ktr2-boostd: %s\n", emulator == EMU_GAME ? "emulator active"
+                        : emulator == EMU_FRONTEND ? "ES-DE active" : "emulator and ES-DE exited");
                 fflush(stderr);
+                g_emu_kind = emulator;
                 reset_emulator_gpu(t);
                 if (emulator)
                     apply_emulator_profile();
