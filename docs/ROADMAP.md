@@ -15,10 +15,11 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 
 - **One system without Steam** is installed on the test device since December 27, written from the
   running system with `ktr2.py flash-userdata`, without Windows. It takes 1.6 GB instead of 4.3 GB for
-  the two roots before, and 220 GB are free for games. The bootloader, kernel and `init_boot_a` are
-  still those of base release 2026-12-06.
-- **Start-up:** 18.5 s from kernel start to ES-DE, down from 82 s to a usable Steam screen. The
-  bootloader adds an estimated 10 s. About 13 s of the rest is polling in the initramfs.
+  the two roots before, and 220 GB are free for games. The bootloader and kernel are
+  still those of base release 2026-12-06; `init_boot_a` has our faster `init`.
+- **Start-up:** about 7.4 s from kernel start to ES-DE since the faster `init_boot_a` (December 27, four
+  restarts), 17.1 s before it in the same measurement, and 82 s to a usable Steam screen originally. The
+  bootloader adds an estimated 10 s. Wi-Fi is ready at 13 s.
 - **Graphics:** OpenGL 4.6 through Zink on PanVK. Homebrew for NES, SNES, GBA, PlayStation, PSP,
   Dreamcast and Nintendo 64 shows a picture. SNES, PSP and Dreamcast hold about 59.5 fps.
 - **Build:** `build-lite-root.sh` and `build-image.sh` make the system and the image from the base
@@ -59,13 +60,9 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 
 1. [x] Repeatable build of the lite root in an ARM64 Ubuntu 24.04 container.
 2. [x] Python instead of PowerShell.
-3. [ ] When the owner is at hand: write the faster `init_boot_a`. It is built and self-tested but has
-   never booted; expected to save about 10 s. If it does not start, the released `init_boot` must be
-   flashed back with SP Flash Tool.
-   Prepared on December 27: the image is on the device again (`lite/init-boot-<time>/flash.sh fast`), and
-   the released `init_boot`, identical to what the device runs, is in `downloads/base/`. The hash in its
-   verification footer is already wrong and the bootloader is unlocked, so a changed image should be
-   accepted. `flash.sh current` goes back while the system still starts.
+3. [x] The faster `init_boot_a` is installed. Modules, input devices, sound card, Wi-Fi and picture are the
+   same as before. To go back: `lite/init-boot-<time>/flash.sh current` on the device, or fastboot with
+   the released image in `downloads/base/`. Not yet tried with it: a cold start without USB, and suspend.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
    work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
    by hand.
@@ -88,12 +85,13 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 | `mupen64plus_next` crashes with the Flappy Bird homebrew | Open |
 | Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
 | Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
-| Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, not yet on the device |
+| Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, on the device since December 27; not tested separately |
+| Shutting down for a restart took 6 to 11 s twice, but 29 s once | Open; start-up was not affected |
 
 ## Findings to keep
 
-- **The bootloader's fastboot works from macOS** (December 27, read only; no partition was written with it
-  yet). `fastboot getvar` reports the device as unlocked and finds `init_boot_a`. To enter it from the
+- **The bootloader's fastboot works from macOS** (December 27). Writing the released `init_boot_a` with
+  it was tested by reading it back and starting. `fastboot getvar` reports the device as unlocked and finds `init_boot_a`. To enter it from the
   running system, load `reboot-mode.ko` and `syscon-reboot-mode.ko` from `vendor_boot`, which the base
   image lacks, and restart with the argument `bootloader`. Without them the argument is ignored. When the
   system does not start: with USB unplugged and the device off, hold volume up and power for a menu
