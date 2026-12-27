@@ -1,0 +1,17 @@
+{
+  "comment": "sha256 null: not locked yet. tools/fetch-downloads.mjs refuses such entries. libretro replaces the cores daily and deletes dated RetroArch builds after about two weeks, so keep local copies of the locked files.",
+  "files": [
+    { "name": "ES-DE_aarch64-3.5.0.AppImage", "url": "https://packages.es-de.org/release/3.5.0/ES-DE_aarch64.AppImage", "sha256": "b6d34657842db89628d5bc42ed465b605108b45cb1d16b15332d6c9f60136a4b" },
+    { "name": "RetroArch.7z", "url": null, "sha256": null },
+    { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": null }
+  ],
+  "cores": {
+    "url": "https://buildbot.libretro.com/nightly/linux/aarch64/latest/{core}_libretro.so.zip",
+    "sha256": {
+      "fbneo": null, "fceumm": null, "flycast": null, "gambatte": null, "genesis_plus_gx": null,
+      "mame2003_plus": null, "mednafen_ngp": null, "mednafen_pce_fast": null, "mednafen_wswan": null,
+      "melonds": null, "mgba": null, "mupen64plus_next": null, "parallel_n64": null,
+      "pcsx_rearmed": null, "ppsspp": null, "snes9x": null, "swanstation": null
+    }
+  }
+}

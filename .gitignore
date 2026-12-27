@@ -25,3 +25,9 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# Local settings, downloads and build output
+/private/
+/out/
+/downloads/
+*.AppImage
