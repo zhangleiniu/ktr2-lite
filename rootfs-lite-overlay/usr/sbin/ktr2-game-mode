@@ -13,6 +13,14 @@ export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 export MESA_SHADER_CACHE_DIR="$HOME/.cache/mesa_shader_cache"
 $BB mkdir -p "$MESA_SHADER_CACHE_DIR"
 
+# Brightness in percent, saved by ktr2-settings. The base system starts with 80.
+b=$($BB cat "$HOME/.config/ktr2-lite/brightness" 2>/dev/null)
+case "$b" in
+    [1-9]|[1-9][0-9]|100)
+        l=/sys/class/leds/lcd-backlight
+        echo $(($($BB cat $l/max_brightness) * b / 100)) > $l/brightness ;;
+esac
+
 # Audio
 export PIPEWIRE_RUNTIME_DIR="$XDG_RUNTIME_DIR"
 export PULSE_RUNTIME_PATH="$XDG_RUNTIME_DIR/pulse"

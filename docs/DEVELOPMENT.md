@@ -104,8 +104,10 @@ and `deploy-base` have only been run against the simulated handheld in `tests/`.
 `on-device/` scripts have not been run since they were rearranged.
 
 ```sh
-tests/run.sh
+tests/run.sh    # ktr2.py against a simulated handheld, and ktr2-settings without a display
 ```
+
+`ktr2.py deploy-lite` is enough after a change to `ktr2-settings`; it does not install packages.
 
 ## Factory modules
 

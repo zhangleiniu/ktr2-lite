@@ -1,0 +1,644 @@
+#!/usr/bin/python3
+"""Settings for the lite session, used with the gamepad: Wi-Fi, brightness and volume.
+
+ES-DE starts it like a game. It draws with SDL2 through ctypes and calls nmcli and wpctl.
+WirePlumber keeps the volume itself; ktr2-game-mode restores the brightness from BRIGHTNESS_FILE.
+"""
+import ctypes
+import os
+import queue
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+BACKLIGHT = Path('/sys/class/leds/lcd-backlight')
+BRIGHTNESS_FILE = Path(os.environ.get('HOME', '/')) / '.config/ktr2-lite/brightness'
+SINK = '@DEFAULT_AUDIO_SINK@'
+FONT, FONT_INDEX = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 2  # Simplified Chinese
+W, H = 1080, 720
+
+
+# --- System -----------------------------------------------------------------------------------
+
+def run(*command, timeout=10):
+    """Returns (succeeded, output or error message)."""
+    try:
+        r = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=timeout,
+                           stdin=subprocess.DEVNULL, env={**os.environ, 'LC_ALL': 'C.UTF-8'})
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, type(error).__name__
+    return r.returncode == 0, r.stdout if r.returncode == 0 else (r.stderr.strip() or r.stdout.strip())
+
+
+def step(value, direction, low):
+    """The next multiple of 5 in a direction, within low..100."""
+    value = (value // 5 + 1) * 5 if direction > 0 else (-(-value // 5) - 1) * 5
+    return max(low, min(100, value))
+
+
+def get_brightness():
+    try:
+        return round(100 * int((BACKLIGHT / 'brightness').read_text()) / int((BACKLIGHT / 'max_brightness').read_text()))
+    except (OSError, ValueError, ZeroDivisionError):
+        return None
+
+
+def set_brightness(percent):
+    try:
+        (BACKLIGHT / 'brightness').write_text(str(int((BACKLIGHT / 'max_brightness').read_text()) * percent // 100))
+        BRIGHTNESS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        new = BRIGHTNESS_FILE.with_suffix('.new')
+        new.write_text(f'{percent}\n')
+        new.replace(BRIGHTNESS_FILE)
+    except OSError as error:
+        return f'Cannot set the brightness: {error.strerror}'
+
+
+def parse_volume(text):
+    match = re.match(r'Volume: ([\d.]+)( \[MUTED\])?', text)
+    return (round(float(match[1]) * 100), bool(match[2])) if match else None
+
+
+def get_volume():
+    ok, text = run('wpctl', 'get-volume', SINK, timeout=2)
+    return parse_volume(text) if ok else None
+
+
+def set_volume(percent):
+    run('wpctl', 'set-mute', SINK, '0', timeout=2)
+    run('wpctl', 'set-volume', SINK, f'{percent}%', timeout=2)
+
+
+def fields(line):
+    """Splits a line of "nmcli -t", which escapes colons and backslashes."""
+    return [re.sub(r'\\(.)', r'\1', f) for f in re.findall(r'(?:^|:)((?:[^\\:]|\\.)*)', line)]
+
+
+def merge(scan, saved):
+    """One entry for each SSID, from the lines of a scan and a dict of SSID to profile ids."""
+    networks = {}
+    for line in scan.splitlines():
+        used, signal, security, ssid = (fields(line) + [''] * 4)[:4]
+        if not ssid:
+            continue  # hidden
+        n = networks.setdefault(ssid, dict(ssid=ssid, signal=0, security='', active=False))
+        n['active'] |= used == '*'
+        if int(signal or 0) >= n['signal']:
+            n.update(signal=int(signal or 0), security='' if security == '--' else security)
+    for ssid in saved:
+        networks.setdefault(ssid, dict(ssid=ssid, signal=None, security='', active=False))
+    for n in networks.values():
+        n['saved'] = saved.get(n['ssid'], [])
+    return sorted(networks.values(), key=lambda n: (not n['active'], n['signal'] is None, not n['saved'],
+                                                    -(n['signal'] or 0), n['ssid']))
+
+
+def saved_networks():
+    ok, text = run('nmcli', '-t', '-f', 'UUID,TYPE', 'connection', 'show')
+    saved = {}
+    for line in text.splitlines() if ok else []:
+        uuid, kind = fields(line)[:2]
+        if kind == '802-11-wireless':
+            ok, ssid = run('nmcli', '-t', '-e', 'no', '-g', '802-11-wireless.ssid', 'connection', 'show', 'uuid', uuid)
+            if ok:
+                saved.setdefault(ssid.rstrip('\n'), []).append(uuid)
+    return saved
+
+
+def networks(rescan):
+    ok, text = run('nmcli', '-t', '-f', 'IN-USE,SIGNAL,SECURITY,SSID', 'device', 'wifi', 'list',
+                   '--rescan', 'yes' if rescan else 'no', timeout=25)
+    return (merge(text, saved_networks()), None) if ok else (None, text)
+
+
+def explain(error):
+    if re.search('Secrets were required|802-11-wireless-security|property is invalid', error):
+        return 'The password was not accepted'
+    if re.search('No network with SSID|could not be found', error):
+        return 'The network is out of range'
+    if re.search('[Tt]imeout', error):
+        return 'No answer from the network'
+    return (error.splitlines() or ['Unknown error'])[-1].removeprefix('Error: ')
+
+
+def forget(ids):
+    ok, text = run('nmcli', 'connection', 'delete', 'uuid', *ids) if ids else (True, '')
+    return None if ok else explain(text)
+
+
+def connect_saved(ids):
+    ok, text = run('nmcli', '--wait', '45', 'connection', 'up', 'uuid', ids[0], timeout=50)
+    return None if ok else explain(text)
+
+
+def connect_new(ssid, password):
+    """Replaces the profiles of this network. A profile that does not work is not kept."""
+    error = forget(saved_networks().get(ssid))
+    if error:
+        return error
+    ok, text = run('nmcli', '--wait', '45', 'device', 'wifi', 'connect', ssid,
+                   *(['password', password] if password else []), timeout=50)
+    if ok:
+        return None
+    forget(saved_networks().get(ssid))
+    return explain(text)
+
+
+def disconnect(ids):
+    ok, text = run('nmcli', '--wait', '10', 'connection', 'down', 'uuid', *ids, timeout=15)
+    return None if ok else explain(text)
+
+
+def password_problem(security, password):
+    if 'WPA1' in security or 'WPA2' in security:
+        if not (8 <= len(password) <= 63 or re.fullmatch('[0-9a-fA-F]{64}', password)):
+            return 'The password has 8 to 63 characters'
+    return None if password else 'Enter the password'
+
+
+# --- Drawing ----------------------------------------------------------------------------------
+
+class Color(ctypes.Structure):
+    _fields_ = [(c, ctypes.c_uint8) for c in 'rgba']
+
+
+class Rect(ctypes.Structure):
+    _fields_ = [(c, ctypes.c_int) for c in 'xywh']
+
+
+BACKGROUND, PANEL, SELECTED = (18, 20, 26), (34, 38, 48), (46, 104, 196)
+TEXT, DIM, WARNING = (238, 240, 244), (150, 156, 170), (255, 176, 96)
+SMALL, NORMAL, LARGE = 26, 34, 46
+
+
+class Display:
+    def __init__(self):
+        os.environ['SDL_FRAMEBUFFER_ACCELERATION'] = '0'  # redraws are rare, so the GPU is not needed
+        self.sdl = ctypes.CDLL('libSDL2-2.0.so.0')
+        self.ttf = ctypes.CDLL('libSDL2_ttf-2.0.so.0')
+        for lib, names in ((self.sdl, 'SDL_CreateWindow SDL_CreateRenderer SDL_CreateTextureFromSurface '
+                                      'SDL_GameControllerOpen'),
+                           (self.ttf, 'TTF_OpenFontIndex TTF_RenderUTF8_Blended')):
+            for name in names.split():
+                getattr(lib, name).restype = ctypes.c_void_p
+        self.sdl.SDL_GetError.restype = ctypes.c_char_p
+        self.ttf.TTF_RenderUTF8_Blended.argtypes = [ctypes.c_void_p, ctypes.c_char_p, Color]
+        self.check(self.sdl.SDL_Init(0x20 | 0x2000) == 0)  # video, game controller
+        self.check(self.ttf.TTF_Init() == 0)
+        centered, fullscreen, software = 0x2FFF0000, 0x1001, 1
+        self.window = ctypes.c_void_p(self.check(self.sdl.SDL_CreateWindow(b'Settings', centered, centered, W, H, fullscreen)))
+        self.renderer = ctypes.c_void_p(self.check(self.sdl.SDL_CreateRenderer(self.window, -1, software)))
+        self.sdl.SDL_RenderSetLogicalSize(self.renderer, W, H)
+        self.sdl.SDL_ShowCursor(0)
+        self.fonts = {size: ctypes.c_void_p(self.check(self.ttf.TTF_OpenFontIndex(FONT.encode(), size, FONT_INDEX)))
+                      for size in (SMALL, NORMAL, LARGE)}
+        self.cache = {}
+
+    def check(self, value):
+        if not value:
+            raise RuntimeError(self.sdl.SDL_GetError().decode())
+        return value
+
+    def clear(self):
+        self.box(0, 0, W, H, BACKGROUND)
+
+    def show(self):
+        self.sdl.SDL_RenderPresent(self.renderer)
+
+    def box(self, x, y, w, h, color):
+        self.sdl.SDL_SetRenderDrawColor(self.renderer, *color, 255)
+        self.sdl.SDL_RenderFillRect(self.renderer, ctypes.byref(Rect(int(x), int(y), int(w), int(h))))
+
+    def texture(self, text, size, color):
+        key = text, size, color
+        if key not in self.cache:
+            if len(self.cache) > 300:
+                for old, _, _ in self.cache.values():
+                    self.sdl.SDL_DestroyTexture(old)
+                self.cache.clear()
+            surface = ctypes.c_void_p(self.check(self.ttf.TTF_RenderUTF8_Blended(
+                self.fonts[size], text.replace('\0', '').encode('utf-8', 'replace'), Color(*color, 255))))
+            texture = ctypes.c_void_p(self.check(self.sdl.SDL_CreateTextureFromSurface(self.renderer, surface)))
+            self.sdl.SDL_FreeSurface(surface)
+            w, h = ctypes.c_int(), ctypes.c_int()
+            self.sdl.SDL_QueryTexture(texture, None, None, ctypes.byref(w), ctypes.byref(h))
+            self.cache[key] = texture, w.value, h.value
+        return self.cache[key]
+
+    def text(self, text, x, middle, size=NORMAL, color=TEXT, align=0, width=None):
+        """align: 0 left, 0.5 centre, 1 right of x. Text wider than width is cut off at its end."""
+        if not text:
+            return
+        texture, w, h = self.texture(text, size, color)
+        shown = min(w, int(width or w))
+        source = Rect(0, 0, shown, h)
+        target = Rect(int(x - shown * align), int(middle - h / 2), shown, h)
+        self.sdl.SDL_RenderCopy(self.renderer, texture, ctypes.byref(source), ctypes.byref(target))
+
+
+# --- Input ------------------------------------------------------------------------------------
+
+DIRECTIONS = 'up', 'down', 'left', 'right'
+BUTTONS = {0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'select', 6: 'start', 9: 'l1', 10: 'r1',
+           11: 'up', 12: 'down', 13: 'left', 14: 'right'}
+
+
+class Input:
+    """Turns SDL events into names from BUTTONS, and repeats directions that are held."""
+
+    def __init__(self, sdl):
+        self.sdl, self.event = sdl, ctypes.create_string_buffer(64)
+        self.held, self.repeat_at, self.stick = None, 0, {}
+        self.down = set()
+
+    def press(self, name):
+        if name in DIRECTIONS:
+            self.held, self.repeat_at = name, time.monotonic() + 0.4
+        return [name]
+
+    def release(self, name):
+        if self.held == name:
+            self.held = None
+
+    def translate(self):
+        e = self.event.raw
+        kind, = struct.unpack_from('I', e)
+        if kind == 0x100:
+            return ['quit']
+        if kind == 0x653:  # a controller was added
+            self.sdl.SDL_GameControllerOpen(struct.unpack_from('i', e, 8)[0])
+        elif kind in (0x651, 0x652) and e[12] in BUTTONS:
+            name = BUTTONS[e[12]]
+            if kind == 0x652:
+                self.down.discard(name)
+                self.release(name)
+                return []
+            self.down.add(name)
+            # The same buttons leave a game.
+            return ['quit'] if {'select', 'start'} <= self.down else self.press(name)
+        elif kind == 0x650 and e[12] in (0, 1):  # left stick
+            value, = struct.unpack_from('h', e, 16)
+            names = ('left', 'right') if e[12] == 0 else ('up', 'down')
+            old = self.stick.get(e[12])
+            limit = 12000 if old else 20000
+            new = names[value > 0] if abs(value) > limit else None
+            self.stick[e[12]] = new
+            if new != old:
+                self.release(old)
+                return self.press(new) if new else []
+        return []
+
+    def read(self, seconds):
+        names = []
+        if self.held:
+            seconds = max(0, min(seconds, self.repeat_at - time.monotonic()))
+        if self.sdl.SDL_WaitEventTimeout(self.event, int(seconds * 1000)):
+            names += self.translate()
+            while self.sdl.SDL_PollEvent(self.event):
+                names += self.translate()
+        if self.held and time.monotonic() >= self.repeat_at:
+            self.repeat_at = time.monotonic() + 0.09
+            names.append(self.held)
+        return names
+
+
+# --- Screens ----------------------------------------------------------------------------------
+
+class Screen:
+    title = hint = ''
+    interval = None  # seconds between calls of refresh()
+
+    def __init__(self, app):
+        self.app, self.row, self.message = app, 0, ''
+
+    def refresh(self):
+        pass
+
+    def move(self, name, count):
+        if name in ('up', 'down') and count:
+            self.row = (self.row + (1 if name == 'down' else -1)) % count
+
+    def draw_row(self, d, position, selected, left, right='', dim=False, width=600):
+        y = 120 + position * 72
+        d.box(40, y, W - 80, 64, SELECTED if selected else PANEL)
+        d.text(left, 64, y + 32, color=DIM if dim and not selected else TEXT, width=width)
+        d.text(right, W - 64, y + 32, SMALL, TEXT if selected else DIM, align=1, width=W - 160 - width)
+
+
+class Main(Screen):
+    title, interval = 'Settings', 1
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.network = '...'
+        self.refresh()
+        self.find_network()
+
+    @property
+    def hint(self):
+        return ('A  Open     B  Exit', 'Left / Right  Change     B  Exit',
+                'Left / Right  Change     A  Mute     B  Exit')[self.row]
+
+    def find_network(self):
+        def done(result):
+            self.network = result
+        self.app.start(lambda: next((n['ssid'] for n in networks(False)[0] or [] if n['active']), 'Not connected'), done)
+
+    def refresh(self):
+        self.brightness, self.volume = get_brightness(), get_volume()  # the volume keys work here too
+
+    def press(self, name):
+        self.move(name, 3)
+        direction = {'left': -1, 'right': 1}.get(name)
+        if name == 'b':
+            self.app.pop()
+        elif self.row == 0 and name == 'a':
+            self.app.push(Wifi(self.app))
+        elif self.row == 1 and direction and self.brightness is not None:
+            self.message = set_brightness(step(self.brightness, direction, 5)) or ''
+        elif self.row == 2 and self.volume:
+            if direction:
+                set_volume(step(self.volume[0], direction, 0))
+            elif name == 'a':
+                run('wpctl', 'set-mute', SINK, 'toggle', timeout=2)
+        if direction or name == 'a':
+            self.refresh()
+
+    def slider(self, d, position, label, percent, note):
+        y = 120 + position * 72
+        self.draw_row(d, position, self.row == position, label, note)
+        d.box(320, y + 26, 520, 12, (80, 86, 100))
+        d.box(320, y + 26, 520 * (percent or 0) / 100, 12, TEXT)
+
+    def draw(self, d):
+        self.draw_row(d, 0, self.row == 0, 'Wi-Fi', self.network, width=300)
+        b, v = self.brightness, self.volume
+        self.slider(d, 1, 'Brightness', b, 'Unavailable' if b is None else f'{b} %')
+        self.slider(d, 2, 'Volume', v and v[0], 'Unavailable' if not v else 'Muted' if v[1] else f'{v[0]} %')
+
+
+class Wifi(Screen):
+    title, interval, visible = 'Wi-Fi', 20, 7
+    hint = 'A  Select     X  Scan again     B  Back'
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.networks, self.selected, self.scanning = [], None, False
+        self.load(False)
+        self.refresh()
+
+    def load(self, rescan):
+        def done(result):
+            if rescan:
+                self.scanning = False
+            found, error = result
+            if error:
+                self.message = explain(error)
+            else:
+                self.networks = found
+                ssids = [n['ssid'] for n in found]
+                self.row = ssids.index(self.selected) if self.selected in ssids else 0
+                self.selected = ssids[self.row] if ssids else None
+        self.app.start(lambda: networks(rescan), done)
+
+    def refresh(self):
+        if not self.scanning:
+            self.scanning = True
+            self.load(True)
+
+    def press(self, name):
+        self.move(name, len(self.networks))
+        if name in ('up', 'down') and self.networks:
+            self.selected = self.networks[self.row]['ssid']
+        elif name == 'b':
+            self.app.pop()
+        elif name == 'x':
+            self.refresh()
+        elif name == 'a' and self.networks:
+            self.message = ''
+            n = self.networks[self.row]
+            if n['saved']:
+                self.app.push(Network(self.app, self, n))
+            else:
+                self.join(n)
+
+    def join(self, n):
+        if '802.1X' in n['security']:
+            self.message = 'Networks with user accounts (802.1X) are not supported'
+        elif n['security']:
+            self.app.push(Keyboard(self.app, self, n))
+        else:
+            self.work(f'Connecting to {n["ssid"]} ...', lambda: connect_new(n['ssid'], None))
+
+    def work(self, text, job, failed=None):
+        def done(error):
+            self.message = error or ''
+            self.load(False)
+            if error and failed:
+                failed(error)
+        self.app.start(job, done, text)
+
+    def draw(self, d):
+        first = max(0, min(self.row - self.visible // 2, len(self.networks) - self.visible))
+        for i, n in enumerate(self.networks[first:first + self.visible]):
+            state = 'Connected' if n['active'] else 'Saved' if n['saved'] else ''
+            detail = 'not in range' if n['signal'] is None else f'{n["signal"]} %'
+            if n['signal'] is not None and not n['security']:
+                detail = 'open, ' + detail
+            self.draw_row(d, i, first + i == self.row, n['ssid'], ', '.join(filter(None, (state, detail))),
+                          dim=n['signal'] is None)
+        d.text('Scanning ...' if self.scanning else f'{len(self.networks)} networks', W - 40, 64, SMALL, DIM, align=1)
+
+
+class Network(Screen):
+    hint = 'A  Select     B  Back'
+
+    def __init__(self, app, wifi, network):
+        super().__init__(app)
+        self.wifi, self.network, self.title = wifi, network, network['ssid']
+        near, active, ids = network['signal'] is not None, network['active'], network['saved']
+        self.options = []
+        if active:
+            self.options.append(('Disconnect', lambda: wifi.work('Disconnecting ...', lambda: disconnect(ids))))
+        elif near:
+            self.options.append(('Connect', lambda: wifi.work(f'Connecting to {self.title} ...', lambda: connect_saved(ids))))
+        if near and network['security']:
+            self.options.append(('Enter a new password', lambda: wifi.join(network)))
+        self.options.append(('Forget this network', lambda: wifi.work('Removing ...', lambda: forget(ids))))
+
+    def press(self, name):
+        self.move(name, len(self.options))
+        if name in ('a', 'b'):
+            self.app.pop()
+        if name == 'a':
+            self.options[self.row][1]()
+
+    def draw(self, d):
+        for i, (label, _) in enumerate(self.options):
+            self.draw_row(d, i, i == self.row, label)
+
+
+class Keyboard(Screen):
+    hint = 'X  Delete   Y  Space   L1  Shift   R1  Symbols   Select  Show   Start  Connect   B  Cancel'
+    LAYERS = {'lower': ('1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm._@'),
+              'upper': ('1234567890', 'QWERTYUIOP', 'ASDFGHJKL-', 'ZXCVBNM._@'),
+              'symbols': ('!@#$%^&*()', '-_=+[]{}\\|', ';:\'",.<>/?', '`~')}
+    ACTIONS = (('Shift', 'l1'), ('Symbols', 'r1'), ('Space', 'y'), ('Delete', 'x'), ('Show', 'select'), ('Connect', 'start'))
+
+    def __init__(self, app, wifi, network):
+        super().__init__(app)
+        self.wifi, self.network, self.title = wifi, network, 'Password for ' + network['ssid']
+        self.password, self.layer, self.visible, self.row, self.column = '', 'lower', False, 1, 0
+
+    def keys(self):
+        """Rows of (label, x, width)."""
+        rows = [[(c, 40 + i * 100, 92) for i, c in enumerate(row)] for row in self.LAYERS[self.layer]]
+        return rows + [[(label, 40 + i * 167, 157) for i, (label, _) in enumerate(self.ACTIONS)]]
+
+    def go_to(self, row, center):
+        self.row = row
+        keys = self.keys()[row]
+        self.column = min(range(len(keys)), key=lambda i: abs(keys[i][1] + keys[i][2] / 2 - center))
+
+    def set_layer(self, layer):
+        _, x, w = self.keys()[self.row][self.column]
+        self.layer = 'lower' if self.layer == layer else layer
+        self.go_to(self.row, x + w / 2)
+
+    def press(self, name):
+        rows = self.keys()
+        label, x, w = rows[self.row][self.column]
+        if name in ('left', 'right'):
+            self.column = (self.column + (1 if name == 'right' else -1)) % len(rows[self.row])
+        elif name in ('up', 'down'):
+            self.go_to((self.row + (1 if name == 'down' else -1)) % len(rows), x + w / 2)
+        elif name == 'a' and self.row == len(rows) - 1:
+            self.press(self.ACTIONS[self.column][1])
+        elif name in ('a', 'y'):
+            self.password = (self.password + (label if name == 'a' else ' '))[:64]
+        elif name == 'x':
+            self.password = self.password[:-1]
+        elif name == 'l1':
+            self.set_layer('upper')
+        elif name == 'r1':
+            self.set_layer('symbols')
+        elif name == 'select':
+            self.visible = not self.visible
+        elif name == 'b':
+            self.app.pop()
+        elif name == 'start':
+            self.submit()
+
+    def submit(self):
+        ssid, password = self.network['ssid'], self.password
+        self.message = password_problem(self.network['security'], password) or ''
+        if self.message:
+            return
+        self.app.pop()
+
+        def failed(error):  # back to the keyboard, with the password still there
+            self.message = error
+            self.app.push(self)
+        self.wifi.work(f'Connecting to {ssid} ...', lambda: connect_new(ssid, password), failed)
+
+    def draw(self, d):
+        shown = self.password if self.visible else '•' * len(self.password)
+        d.box(40, 120, W - 80, 72, PANEL)
+        d.text(shown[-38:] + '_', 64, 156)
+        d.text(str(len(self.password)), W - 64, 156, SMALL, DIM, align=1)
+        for r, row in enumerate(self.keys()):
+            y = 214 + r * 80
+            for c, (label, x, w) in enumerate(row):
+                on = (label, self.layer) in (('Shift', 'upper'), ('Symbols', 'symbols')) or label == 'Show' and self.visible
+                d.box(x, y, w, 72, SELECTED if (r, c) == (self.row, self.column) else (70, 78, 96) if on else PANEL)
+                d.text(label, x + w / 2, y + 36, NORMAL if len(label) == 1 else SMALL, align=0.5)
+
+
+class App:
+    def __init__(self, display, source):
+        self.display, self.input, self.results = display, source, queue.Queue()
+        self.stack, self.busy, self.next_refresh = [], None, 0
+        self.push(Main(self))
+
+    def push(self, screen):
+        self.stack.append(screen)
+        self.schedule()
+
+    def pop(self):
+        self.stack.pop()
+        self.schedule()
+        if len(self.stack) == 1:
+            self.stack[0].find_network()
+
+    def schedule(self):
+        interval = self.stack[-1].interval if self.stack else None
+        self.next_refresh = time.monotonic() + interval if interval else float('inf')
+
+    def start(self, job, done, busy=None):
+        """Runs job in a thread, then done(result) in the main loop. The text in busy blocks input."""
+        if busy:
+            self.busy = busy
+
+        def work():
+            try:
+                result = job()
+            except Exception as error:  # shown instead of leaving the program blocked
+                result = error
+            self.results.put((done, result, bool(busy)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def finish_jobs(self):
+        changed = False
+        while not self.results.empty():
+            done, result, was_busy = self.results.get()
+            if was_busy:
+                self.busy = None
+            if isinstance(result, Exception):
+                raise result
+            done(result)
+            changed = True
+        return changed
+
+    def draw(self):
+        d, screen = self.display, self.stack[-1]
+        d.clear()
+        d.text(screen.title, 40, 64, LARGE, width=760)
+        screen.draw(d)
+        if screen.message and not self.busy:
+            d.text(screen.message, W / 2, 648, SMALL, WARNING, align=0.5, width=W - 80)
+        d.text(screen.hint, W / 2, 692, SMALL, DIM, align=0.5, width=W - 20)
+        if self.busy:
+            d.box(140, 280, W - 280, 160, SELECTED)
+            d.text(self.busy, W / 2, 360, align=0.5, width=W - 320)
+        d.show()
+
+    def loop(self):
+        changed = True
+        while self.stack:
+            if changed:
+                self.draw()
+            names = self.input.read(0.1)
+            changed = bool(names)
+            for name in names:
+                if name == 'quit':
+                    return
+                if self.stack and not self.busy:
+                    self.stack[-1].press(name)
+            changed |= self.finish_jobs()
+            if self.stack and time.monotonic() >= self.next_refresh and not self.busy:
+                self.stack[-1].refresh()
+                self.schedule()
+                changed = True
+
+
+def main():
+    display = Display()
+    App(display, Input(display.sdl)).loop()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

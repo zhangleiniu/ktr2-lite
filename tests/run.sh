@@ -9,4 +9,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends busybox-static 
 D
 # --privileged: the simulated handheld remounts its root.
 exec docker run --rm --privileged --platform linux/arm64 -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "$repo:/repo:ro" ktr2-lite-test python3 /repo/tests/test_ktr2.py "$@"
+    -v "$repo:/repo:ro" ktr2-lite-test python3 -m unittest discover -s /repo/tests "$@"

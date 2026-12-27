@@ -200,7 +200,10 @@ cd $T
 find . -type f > /run/ktr2/lite.files
 while read f; do
   sed -i 's/\r$//' $f; m=644
-  case "$(head -c2 $f)" in '#!') /bin/busybox sh -n $f; m=755 ;; esac
+  case "$(head -n1 $f | tr -d '\0')" in
+    '#!'*python3) python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' $f; m=755 ;;
+    '#!'*) /bin/busybox sh -n $f; m=755 ;;
+  esac
   case $f in ./lite-mount.sh) d=$L/lite-mount.sh ;; *) d=$R/$f ;; esac
   mkdir -p $(dirname $d); cp $f $d.new; chown 0:0 $d.new; chmod $m $d.new; mv -f $d.new $d; echo "$m $f"
 done < /run/ktr2/lite.files

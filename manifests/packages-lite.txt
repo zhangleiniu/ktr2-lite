@@ -339,6 +339,7 @@ libsasl2-2:arm64 2.1.28+dfsg1-5ubuntu3.2
 libsasl2-modules-db:arm64 2.1.28+dfsg1-5ubuntu3.2
 libsbc1:arm64 2.0-1build1
 libsdl2-2.0-0:arm64 2.30.0+dfsg-1ubuntu3.1
+libsdl2-ttf-2.0-0:arm64 2.22.0+dfsg-1
 libseat1:arm64 0.8.0-1
 libseccomp2:arm64 2.5.5-1ubuntu3.1
 libselinux1:arm64 3.5-2ubuntu2.1

@@ -6,9 +6,10 @@ set -euo pipefail
 # Ubuntu packages come from this moment of the archive, so versions do not drift.
 # manifests/packages-lite.txt must match the result; change both together.
 SNAPSHOT=20261227T050000Z
-# Used by the session, or by the tools in tools/on-device/. The ppsspp core needs libopengl0.
+# Used by the session, or by the tools in tools/on-device/. The ppsspp core needs libopengl0,
+# ktr2-settings needs libsdl2-ttf.
 RUNTIME="ca-certificates curl evtest fonts-noto-cjk imagemagick joystick libopengl0 libretro-core-info
-    locales retroarch retroarch-assets x11-apps xdotool"
+    libsdl2-ttf-2.0-0 locales retroarch retroarch-assets x11-apps xdotool"
 # Used to build and debug on the device.
 DEVELOPMENT="binutils cpio gcc gdb kmod libc6-dev lz4 p7zip-full squashfs-tools strace unzip
     x11-utils"
@@ -115,7 +116,10 @@ step 'installing rootfs-lite-overlay'
 cd /repo/rootfs-lite-overlay
 find . -type f | while read -r f; do
     mode=644
-    if [ "$(head -c2 "$f")" = '#!' ]; then mode=755; in_root busybox sh -n < "$f"; fi
+    case "$(head -n1 "$f")" in
+        '#!'*python3) mode=755; python3 -c 'import ast, sys; ast.parse(sys.stdin.read())' < "$f" ;;
+        '#!'*) mode=755; in_root busybox sh -n < "$f" ;;
+    esac
     install -D -o 0 -g 0 -m "$mode" "$f" "$R/$f"
 done
 cd /

@@ -26,10 +26,11 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   `rootfs.prev`. ES-DE, Wi-Fi and the SNES, PSP and Dreamcast tests (59.6 to 59.8 fps) work in it.
 - **Tools:** `tools/device/ktr2.py` replaces the PowerShell scripts. See DEVELOPMENT.md for what
   has been run on the device.
-- **Muted for testing:** the system volume is 0 and muted, and the device's `retroarch.cfg` has
-  `audio_mute_enable = "true"`. To undo: set that to `"false"`, then run
-  `wpctl set-mute @DEFAULT_AUDIO_SINK@ 0` and `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.4` in the
-  session's environment.
+- **Settings:** the last entry in ES-DE's system list, one step left of the first, opens
+  `ktr2-settings` for Wi-Fi, brightness and volume. Tested with injected gamepad events: a wrong and
+  a right password, disconnecting and reconnecting, and all three settings after a reboot. ES-DE's
+  launch screen takes 2.7 s, the program itself 0.5 s.
+- **Sound is no longer muted:** the system volume is 40 % and RetroArch's mute is off.
 
 Not tested: commercial games, sound output and suspend.
 
@@ -42,14 +43,13 @@ Not tested: commercial games, sound output and suspend.
    `/run/media/steam/lite/init-boot/`. If it does not start, the released `init_boot` must be
    flashed back with SP Flash Tool.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
-   work (December 27). Still open: start-up by stopwatch, sound, suspend.
+   work (December 27). Still open: start-up by stopwatch, sound, suspend,
+   and the settings by hand.
 5. [x] Install a built root on the device over Wi-Fi, next to the current one. Swapping the two
    directories back was tested, but not a boot from the old one afterwards.
-6. [ ] **Next:** settings, usable with the gamepad and opened from ES-DE like a game. Not started.
-   - Wi-Fi: scan, enter the password on an on-screen keyboard, forget a network.
-   - Brightness and volume, kept after a reboot. Undo the muting for tests (see above), so that
-     the owner can test sound.
-7. [ ] Slimming: remove compilers, debuggers, and Steam's libraries in `/opt/ktr2/steam-deps`.
+6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
+   networks and networks with user accounts (802.1X).
+7. [ ] **Next:** slimming: remove compilers, debuggers, and Steam's libraries in `/opt/ktr2/steam-deps`.
    Look into the GPU memory use of ES-DE.
 8. [ ] An image without Steam. Upstream's packing scripts have fixed paths and need parameters.
    Flashing it erases all data, which is acceptable during development.
@@ -81,6 +81,9 @@ Not tested: commercial games, sound output and suspend.
   the device off, in a loop.
 - **Stop a daemon before replacing its file.** Otherwise the root cannot be remounted read-only.
 - **Measure frame rates from games started in ES-DE,** or pause ES-DE. It keeps drawing otherwise.
+- **WirePlumber keeps the volume of the sink itself,** in `home/.local/state/wireplumber/`. The
+  brightness is not kept by anything, so `ktr2-game-mode` restores it from
+  `home/.config/ktr2-lite/brightness`.
 - **A console login does not mean the system has started.** ES-DE appears later.
 - **Do not use `gamescopectl screenshot`.** The session restarted after it once; use
   `tools/on-device/shot.sh`.

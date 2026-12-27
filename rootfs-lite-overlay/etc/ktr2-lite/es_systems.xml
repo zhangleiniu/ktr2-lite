@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- Adds the settings program to ES-DE. Installed once as ES-DE/custom_systems/es_systems.xml. -->
+<systemList>
+    <system>
+        <name>settings</name>
+        <fullname>Settings</fullname>
+        <systemsortname>zz settings</systemsortname>
+        <path>/usr/share/ktr2-lite/settings</path>
+        <extension>.sh</extension>
+        <command>%EMULATOR_OS-SHELL% %ROM%</command>
+        <platform>ignore</platform>
+        <theme>tools</theme>
+    </system>
+</systemList>
