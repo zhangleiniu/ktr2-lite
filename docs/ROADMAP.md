@@ -55,8 +55,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   and NES buttons are as printed, and PlayStation games see a DualShock. See [CONTROLS.md](CONTROLS.md).
   `ktr2-inputd` no longer types Steam's Ctrl+1 and Ctrl+2. Tested with injected events: the shortcuts in mGBA,
   leaving a game or `ktr2-settings`, A and B on GBA, A on GameCube, and the left stick on PlayStation. On Game Boy
-  and NES only the loading of the remap file was checked. The owner found Fn by hand; the rest by hand, a cold start
-  and suspend with the new layout are open.
+  and NES only the loading of the remap file was checked. The owner then tried the layout by hand, with a cold start without
+  USB and suspend, and reported no faults (December 27).
 
 - **The image in `out/image/`** was built on December 27 with everything above and the fixes of step 3a. It
   has not been flashed; the device has the same changes, installed one by one. It lacks the later
@@ -80,8 +80,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
      instead of blocking for a minute. The earlier hang came, by elimination, from a test that wrote `mem`
      directly; see the findings.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
-   work (December 27), as do sound and suspend. Still open: start-up by stopwatch, the settings
-   by hand, and the new button layout.
+   work (December 27), as do sound and suspend. The new button layout works too. Still open: start-up by
+   stopwatch and the settings by hand.
 5. [x] Install a built root on the device over Wi-Fi, next to the current one. Swapping the two
    directories back was tested, but not a boot from the old one afterwards.
 6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
