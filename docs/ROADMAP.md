@@ -51,7 +51,7 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   `pcee2` gave 40 to 45 fps in the same Genji cutscene, so it is not installed. Holding the big cores
   at 2.5 GHz did not help Metroid Prime.
 
-- **Controls** (December 27): a button of its own, Fn, for shortcuts instead of Select, GameCube buttons as printed, and a
+- **Controls** (December 27): a button of its own, Fn, for shortcuts instead of Select, GameCube, GBA, Game Boy and NES buttons as printed, and a
   DualShock for PlayStation. See [CONTROLS.md](CONTROLS.md). `ktr2-inputd` no longer types Steam's Ctrl+1 and Ctrl+2.
   Tested with injected events in mGBA, `pcsx_rearmed`, `dolphin` and `ktr2-settings`; not yet by hand or after a cold start.
 

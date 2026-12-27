@@ -25,13 +25,15 @@ Fn is not Select, because RetroArch hides all other buttons from the game while 
 ## Games
 
 Buttons follow their position: A (bottom), B (right), X (left), Y (top) are cross, circle, square and
-triangle, and B, A, Y and X of a SNES. So "press A" in a SNES, NES or GBA game means the button marked B.
+triangle, and B, A, Y and X of a SNES. So "press A" in a SNES game means the button marked B.
 In menus of ES-DE, RetroArch and `ktr2-settings`, A confirms. RetroArch's help line shows its own
 names there, with A and B the other way round.
 
 Exceptions are remap files in `rootfs-lite-overlay/etc/ktr2-lite/remaps/<core>/`, named after the core or the
 game folder:
 
+- `mGBA.rmp`, `Gambatte.rmp`, `FCEUmm.rmp`: on GBA, Game Boy and NES, A and B are the buttons with those letters, so A
+  confirms. The owner chose this over the original positions. SNES keeps them, because its games use all four.
 - `gc.rmp`: on GameCube, A, B, X and Y are the buttons with those letters. L2 and R2 are L and R, R1 is Z.
 - `PCSX-ReARMed.rmp`: PlayStation games see a DualShock (517). Mode 3 also makes the left stick the
   D-pad, because games without stick support would otherwise ignore it. If an old game does not accept the
