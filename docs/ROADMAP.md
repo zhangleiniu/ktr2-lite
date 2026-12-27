@@ -52,7 +52,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   `pcee2` gave 40 to 45 fps in the same Genji cutscene, so it is not installed. Holding the big cores
   at 2.5 GHz did not help Metroid Prime.
 
-Not tested: audible sound (the output stream has a signal) and suspend.
+- **Sound and suspend work,** reported by the owner on December 27. Battery drain in suspend has not been
+  measured.
 
 ## Next steps
 
@@ -63,8 +64,8 @@ Not tested: audible sound (the output stream has a signal) and suspend.
    flashed back with SP Flash Tool.
    The image on the device was erased with the data on December 27: make it again with `build-init.sh`.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
-   work (December 27). Still open: start-up by stopwatch, sound, suspend,
-   and the settings by hand.
+   work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
+   by hand.
 5. [x] Install a built root on the device over Wi-Fi, next to the current one. Swapping the two
    directories back was tested, but not a boot from the old one afterwards.
 6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
