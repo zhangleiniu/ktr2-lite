@@ -5,6 +5,11 @@
     { "name": "2026-12-27_RetroArch.7z", "url": "https://buildbot.libretro.com/nightly/linux/aarch64/2026-12-27_RetroArch.7z", "sha256": "144163b26a1d8e577aebc1a17a68bd584d598bc5d9724ed3778896c4433f728d" },
     { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": "531a17741a42e11d6f04dadded935ba4584307cc2f34f7223507c246360e65f2" }
   ],
+  "base": {
+    "comment": "The base system: spflash/ in KTR2-Q10-Steam-Linux-20261206-OneClick.7z (SHA-256 1161d2df30c96c74d5224fd9481a7cbc22af78b6e80c5a50f55ad99649d2fc59) from the releases of fwz233-RE/KTR2-Q10-Steam-Linux. Put it in downloads/base/. Not fetched by tools/fetch-downloads.mjs.",
+    "name": "userdata_q10_6g128_linux_20261206.simg",
+    "sha256": "73e1e5f68c20c226d51b8db1adecd217afd0abf2e46388e470843b2080baf219"
+  },
   "cores": {
     "url": "https://buildbot.libretro.com/nightly/linux/aarch64/latest/{core}_libretro.so.zip",
     "sha256": {
