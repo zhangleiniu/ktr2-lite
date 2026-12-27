@@ -154,6 +154,8 @@ find . -type f ! -path ./etc/ktr2-local-login | while read -r f; do # that file 
 done
 done
 cd /
+python3 /repo/tools/build/es_systems.py "$L/es-de/usr/share/es-de/resources/systems/linux/es_systems.xml" \
+    "$L/cores" "$R/etc/ktr2-lite/es_systems.xml" > /out/es-systems.txt
 # Factory modules from the owner's device, see docs/DEVELOPMENT.md.
 for m in mmqos-mt6878 sec-rng; do
     if [ -f "/downloads/modules/$m.ko" ]; then

@@ -31,7 +31,15 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   launch screen takes 2.7 s, the program itself 0.5 s.
 - **Sound is no longer muted:** the system volume is 40 % and RetroArch's mute is off.
 
-Not tested: commercial games, sound output and suspend.
+- **Commercial games** (December 27, measured with RetroArch's counter, menus and intros rather than
+  long play): PlayStation, GBA and PSP show a correct picture at 58 to 60 fps, with single readings
+  of 55 to 56 while a PSP game loads.
+- **ES-DE only starts the first emulator it knows for a system.** For PlayStation, NES and 17 others
+  that core is not installed, so games did not start from the menu. `tools/build/es_systems.py` now
+  writes entries with installed cores. Installed on the device; Symphony of the Night starts from the
+  menu and returns to it. The image has to be made again with `build-image.sh` before the next flash.
+
+Not tested: audible sound (the output stream has a signal) and suspend.
 
 ## Next steps
 
@@ -59,7 +67,7 @@ Not tested: commercial games, sound output and suspend.
 
 | Problem | State |
 |---|---|
-| `swanstation` shows a white screen | Possibly a missing BIOS |
+| `swanstation` shows a white screen without a PlayStation BIOS | Works with one. The default, `pcsx_rearmed`, has a built-in substitute (upstream's claim, not tested here) |
 | `mupen64plus_next` crashes with the Flappy Bird homebrew | Open |
 | Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
 | Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
@@ -67,6 +75,10 @@ Not tested: commercial games, sound output and suspend.
 
 ## Findings to keep
 
+- **PPSSPP renames RetroArch's process to `Main`.** `pgrep -x retroarch` does not find it, which looks
+  like a crash. Use `pgrep -f`.
+- **A game started with the environment of an earlier session runs unthrottled** (180 to 380 fps
+  instead of 60). Read ES-DE's environment again after every restart of the session.
 - **Frame rate drop to 20 fps after 8 s:** `ktr2-boostd` only knew Steam and Wine games, so the GPU
   fell to about 300 MHz after the input boost. It now recognises emulators and holds 775 MHz. At
   686 MHz SNES is fine but 3D cores drop frames. 1620x1080 needs 865 MHz or more, so the internal

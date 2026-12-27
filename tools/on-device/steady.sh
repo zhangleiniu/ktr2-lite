@@ -14,7 +14,7 @@ T
  echo "$1 $(sed -n 's/.*Freq: *\([0-9]*\)000, Volt.*/\1/p' /proc/gpufreqv2/gpufreq_status | head -1)MHz $(head -c 40 /proc/mtk_mali/gpu_utilization) cpu4=$(cat /sys/devices/system/cpu/cpufreq/policy4/scaling_cur_freq)"; done
  chroot $R sh -c "cd /tmp; for i in 1 2 3; do convert k\$i.ppm -rotate 270 -crop 400x60+1220+0 +repage k\$i.png & done; wait; convert k3.ppm -rotate 270 -resize 400x f.png; convert k1.png k2.png k3.png f.png -append k.jpg"
  echo "FILE:$1.jpg:$(base64 -w0 /tmp/k.jpg):END"; rm -f /tmp/k[123].* /tmp/f.png /tmp/k.jpg
- python3 /run/ktr2/tools/pad.py select+start; sleep 1.5; pgrep -x retroarch >/dev/null && { echo "$1 still running"; pkill -TERM -x retroarch; sleep 1; }
+ python3 /run/ktr2/tools/pad.py select+start; sleep 1.5; pgrep -f '^retroarch ' >/dev/null && { echo "$1 still running"; pkill -TERM -f '^retroarch '; sleep 1; } # not -x: PPSSPP renames the process
 }
 e=$(pgrep -x es-de); kill -STOP $e; trap "kill -CONT $e" EXIT # ES-DE itself pauses when it launches a game
 case " ${GAMES:-snes psp dc} " in *" snes "*) g snes snes9x "$H/ROMs/snes/Super Boss Gaiden (Japan).zip";; esac

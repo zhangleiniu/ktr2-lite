@@ -18,7 +18,7 @@ $BB mkdir -p "$RA/autoconfig/sdl2" "$RA/system" "$RA/saves" "$RA/states" "$ES/se
 [ -f "$RA/retroarch.cfg" ] || $BB cp /etc/ktr2-lite/retroarch.cfg "$RA/retroarch.cfg"
 $BB cp /etc/ktr2-lite/kt-controller.cfg "$RA/autoconfig/sdl2/KT Controller.cfg"
 [ -f "$ES/settings/es_settings.xml" ] || $BB sed "s|@HOME@|$HOME|g" /etc/ktr2-lite/es_settings.xml > "$ES/settings/es_settings.xml"
-[ -f "$ES/custom_systems/es_systems.xml" ] || $BB cp /etc/ktr2-lite/es_systems.xml "$ES/custom_systems/es_systems.xml"
+$BB cp /etc/ktr2-lite/es_systems.xml "$ES/custom_systems/es_systems.xml"
 
 [ -n "${KTR2_LITE_CMD:-}" ] && exec $BB sh -c "$KTR2_LITE_CMD"
 exec /opt/ktr2-lite/es-de/usr/bin/es-de --no-update-check

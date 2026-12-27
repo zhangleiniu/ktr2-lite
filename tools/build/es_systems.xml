@@ -1,5 +1,6 @@
 <?xml version="1.0"?>
-<!-- Adds the settings program to ES-DE. Installed once as ES-DE/custom_systems/es_systems.xml. -->
+<!-- Adds the settings program to ES-DE. es_systems.py adds systems whose default emulator is not
+     installed and writes /etc/ktr2-lite/es_systems.xml, which is copied to ES-DE at every start. -->
 <systemList>
     <system>
         <name>settings</name>
