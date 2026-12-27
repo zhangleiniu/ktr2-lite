@@ -37,7 +37,7 @@ Measured on one device, December 2026:
 
 Known problems:
 
-- The `swanstation` core shows a white screen, possibly because of a missing BIOS.
+- The `swanstation` core shows a white screen without a PlayStation BIOS.
 - `mupen64plus_next` crashes with one homebrew ROM.
 - Games are drawn at 1080×720. The full 1620×1080 needs a much higher GPU clock.
 - The faster `init.c` has been built and self-tested but never booted.

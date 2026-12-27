@@ -37,7 +37,9 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 - **ES-DE only starts the first emulator it knows for a system.** For PlayStation, NES and 17 others
   that core is not installed, so games did not start from the menu. `tools/build/es_systems.py` now
   writes entries with installed cores. Installed on the device; Symphony of the Night starts from the
-  menu and returns to it. The image has to be made again with `build-image.sh` before the next flash.
+  menu and returns to it. The image was made again
+  with them but has not been flashed.
+- **Put games directly in the system's folder:** ES-DE shows a folder per game as a folder.
 
 Not tested: audible sound (the output stream has a signal) and suspend.
 
