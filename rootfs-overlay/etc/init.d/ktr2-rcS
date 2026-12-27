@@ -47,6 +47,13 @@ status() {
     $BB chmod 0644 "$status_dir/$name.status"
 }
 
+# Boot timeline: seconds since kernel start, one line per stage.
+mark() {
+    read -r mark_up _ < /proc/uptime
+    echo "$mark_up $1" >> "$status_dir/boot-marks.log"
+}
+mark rcS-start
+
 # Load staged modules with a userspace timeout. The early initramfs already
 # supervises the board-critical closure; this loop is only for optional USB
 # peripherals and never gates rootfs readiness.
@@ -75,44 +82,22 @@ load_optional_module() {
     return 1
 }
 
-if [ -d /lib/modules ] && [ -r /etc/ktr2-modules ] && command -v modprobe >/dev/null 2>&1; then
-    running_release="$($BB uname -r 2>/dev/null)"
-    if [ -d "/lib/modules/$running_release" ]; then
-        : > "$status_dir/modules.log"
-        while IFS= read -r module; do
-            case "$module" in
-                ''|\#*|*[!A-Za-z0-9_-]*) continue ;;
-            esac
-            case "$module" in
-                # Loaded after the display is up, see below.
-                xhci-mtk-hcd-v2) xhci_pending=1 ;;
-                *) load_optional_module "$module" || true ;;
-            esac
-        done < /etc/ktr2-modules
-    else
-        $BB printf 'skipped staged modules: no tree for kernel %s\n' "$running_release" > "$status_dir/modules.log"
-    fi
-else
-    $BB printf 'no optional rootfs module tree or modprobe\n' > "$status_dir/modules.log"
-fi
-
+# CPU frequency scaling speeds up everything below. The other optional modules
+# (battery gauge, RTC, zram, Bluetooth, USB network, charging) load in the
+# background; the UI does not need them.
+: > "$status_dir/modules.log"
+# Python, mkswap and D-Bus block until the kernel random generator is seeded,
+# which takes about 21 s without the hardware source.
+sec_rng_ko="/lib/modules/$($BB uname -r)/extra/sec-rng.ko"
+[ ! -r "$sec_rng_ko" ] || insmod "$sec_rng_ko" >> "$status_dir/modules.log" 2>&1 || true
+load_optional_module mediatek-cpufreq-hw || true
 # The stock kernel has no devtmpfs. Bootstrap supplies tmpfs /dev and mdev
 # creates nodes for every device already registered by the kernel.
 $BB mdev -s
+# (Modules loaded in the background get their nodes from make_node, not from
+# another scan, which would reset the permissions granted below.)
 # Keep reviewed UID/GID device permissions stable after the coldplug grant below;
 # a periodic mdev rescan would reset them to the generic 0600 rule.
-
-# Sync wall clock from PMIC hardware RTC if rtc-mt6685 registered /dev/rtc0.
-if [ -c /dev/rtc0 ] && command -v hwclock >/dev/null 2>&1; then
-    hwclock -s -u >> "$status_dir/modules.log" 2>&1 || true
-fi
-
-# Start the userspace MT6375 fuel gauge daemon so /sys/class/power_supply/battery/capacity
-# reports real SOC (using factory DT OCV tables + hardware coulomb counter + PMIC RTC)
-# before UPower and Steam read battery status.
-if [ -x /usr/sbin/ktr2-battery-daemon ] && [ -e /sys/class/power_supply/battery/uisoc ]; then
-    /usr/sbin/ktr2-battery-daemon > "$status_dir/battery-daemon.log" 2>&1 &
-fi
 
 # Configure compressed ZRAM swap (3 GiB) for 6 GB RAM headroom (Steam CEF + gamescope + PanVK).
 setup_zram_swap() {
@@ -135,8 +120,62 @@ setup_zram_swap() {
     status memory "zram=3GiB priority=100"
     return 0
 }
-setup_zram_swap || status memory "zram=unavailable"
+make_node() { # sysfs directory, device path, type
+    [ -e "$2" ] || [ ! -r "$1/dev" ] || $BB mknod -m 0600 "$2" "$3" $($BB tr ':' ' ' < "$1/dev")
+}
+load_background_modules() {
+if [ -d /lib/modules ] && [ -r /etc/ktr2-modules ] && command -v modprobe >/dev/null 2>&1; then
+    running_release="$($BB uname -r 2>/dev/null)"
+    if [ -d "/lib/modules/$running_release" ]; then
+        while IFS= read -r module; do
+            case "$module" in
+                ''|\#*|*[!A-Za-z0-9_-]*) continue ;;
+            esac
+            case "$module" in
+                # Loaded separately, see below.
+                mediatek-cpufreq-hw|xhci-mtk-hcd-v2) ;;
+                *) load_optional_module "$module" || true ;;
+            esac
+        done < /etc/ktr2-modules
+    else
+        $BB printf 'skipped staged modules: no tree for kernel %s\n' "$running_release" > "$status_dir/modules.log"
+    fi
+else
+    $BB printf 'no optional rootfs module tree or modprobe\n' > "$status_dir/modules.log"
+fi
 
+make_node /sys/class/rtc/rtc0 /dev/rtc0 c
+make_node /sys/block/zram0 /dev/zram0 b
+mark modules-done
+# Sync wall clock from PMIC hardware RTC if rtc-mt6685 registered /dev/rtc0.
+if [ -c /dev/rtc0 ] && command -v hwclock >/dev/null 2>&1; then
+    hwclock -s -u >> "$status_dir/modules.log" 2>&1 || true
+fi
+
+# Start the userspace MT6375 fuel gauge daemon so /sys/class/power_supply/battery/capacity
+# reports real SOC (using factory DT OCV tables + hardware coulomb counter + PMIC RTC)
+# before UPower and Steam read battery status.
+if [ -x /usr/sbin/ktr2-battery-daemon ] && [ -e /sys/class/power_supply/battery/uisoc ]; then
+    /usr/sbin/ktr2-battery-daemon > "$status_dir/battery-daemon.log" 2>&1 &
+fi
+
+# Harden MT6375 + HL7139 + PD charging protection against high-power car/PD
+# chargers: enforce 10.5V SW OVP (well below MT6375's 14.5V HW cutoff), enable
+# JEITA battery thermal protection, and keep Type-C preferred_role=sink.
+if [ -d /sys/devices/platform/charger ]; then
+    $BB echo 1 > /sys/devices/platform/charger/sw_jeita 2>/dev/null || true
+    $BB echo 10500000 > /sys/devices/platform/charger/sw_ovp_threshold 2>/dev/null || true
+fi
+if [ -w /sys/class/typec/port0/preferred_role ]; then
+    $BB echo sink > /sys/class/typec/port0/preferred_role 2>/dev/null || true
+fi
+
+setup_zram_swap || status memory "zram=unavailable"
+mark zram-done
+}
+load_background_modules &
+
+mark storage-begin
 # Mount the reviewed writable Steam tail (and auto-format on first boot if opted in).
 if [ -x /usr/sbin/ktr2-steam-storage ]; then
     /usr/sbin/ktr2-steam-storage >> "$status_dir/steam-storage.log" 2>&1 || true
@@ -168,6 +207,25 @@ leave_charging_boot_mode() {
     $BB sleep 10
 }
 leave_charging_boot_mode
+mark storage-done
+
+# The display driver waits for its interconnect supplier; without this factory
+# driver it only starts after a 10 s kernel timeout. The state file guards
+# the first attempt: "trying" left over from an unfinished boot disables it.
+mmqos_state=/run/media/steam/.ktr2/mmqos-state
+load_mmqos() {
+    mmqos_ko="/lib/modules/$($BB uname -r)/extra/mmqos-mt6878.ko"
+    [ -r "$mmqos_ko" ] || mmqos_ko=/run/media/steam/.ktr2/modules/mmqos-mt6878.ko
+    [ -r "$mmqos_ko" ] || return 0
+    case "$($BB cat "$mmqos_state" 2>/dev/null)" in
+        ok) ;;
+        new) echo trying > "$mmqos_state" && $BB sync || return 0 ;;
+        *) mark mmqos-disabled; return 0 ;;
+    esac
+    insmod "$mmqos_ko" >> "$status_dir/modules.log" 2>&1 &
+    mark mmqos-loading
+}
+load_mmqos
 
 # Wire persistent NetworkManager connections and BlueZ pairings under the writable
 # Steam tail (falling back to volatile tmpfs if the tail is not mounted) so Wi-Fi
@@ -243,8 +301,24 @@ if command -v dbus-daemon >/dev/null 2>&1; then
     if [ -x /usr/lib/polkit-1/polkitd ]; then
         /usr/lib/polkit-1/polkitd --no-debug > "$status_dir/polkitd.log" 2>&1 &
     fi
+    # UPower powers the device off about 20 s after seeing an empty battery, and
+    # the gauge reads -1 until its driver and ktr2-battery-daemon are up. Never
+    # start it before there is a real reading.
     if [ -x /usr/libexec/upowerd ]; then
-        /usr/libexec/upowerd > "$status_dir/upowerd.log" 2>&1 &
+        (
+            up_wait=0
+            while [ "$up_wait" -lt 120 ]; do
+                up_cap="$($BB cat /sys/class/power_supply/battery/capacity 2>/dev/null)"
+                [ "${up_cap:-0}" -gt 0 ] 2>/dev/null && break
+                $BB sleep 0.5
+                up_wait=$((up_wait + 1))
+            done
+            if [ "${up_cap:-0}" -gt 0 ] 2>/dev/null; then
+                mark "upower-start capacity=$up_cap"
+                exec /usr/libexec/upowerd > "$status_dir/upowerd.log" 2>&1
+            fi
+            mark "upower-skipped capacity=${up_cap:-absent}"
+        ) &
     fi
     # Steam only sends PowerOff/Reboot to logind when this directory exists;
     # otherwise it calls ConsoleKit, which this port does not provide.
@@ -462,13 +536,19 @@ refresh_drm_card() {
 wait_for_drm_connector() {
     ticks=0
     # The card has been seen to appear only on tick 13; leave ample margin.
-    while [ "$ticks" -lt 60 ]; do
-        $BB mdev -s >/dev/null 2>&1 || true
-        refresh_drm_card || true
-        find_drm_connector && [ -n "$drm_card" ] && return 0
-        $BB printf 'display wait tick=%s card=%s connector=%s\n' "$ticks" \
-            "${drm_card:-absent}" "${connector_name:-absent}" >> "$status_dir/display.log"
-        $BB sleep 1
+    while [ "$ticks" -lt 600 ]; do
+        # Rescan device nodes only once the kernel has registered a card.
+        if [ -e /sys/class/drm/card0 ]; then
+            $BB mdev -s >/dev/null 2>&1 || true
+            refresh_drm_card || true
+            find_drm_connector && [ -n "$drm_card" ] && return 0
+        fi
+        # Record what the display driver is still waiting for.
+        if [ "$ticks" -eq 5 ]; then
+            $BB mkdir -p /run/ktr2/dbg && $BB mount -t debugfs none /run/ktr2/dbg 2>/dev/null &&
+                { $BB cat /run/ktr2/dbg/devices_deferred > "$status_dir/devices-deferred.log"; $BB umount /run/ktr2/dbg; }
+        fi
+        $BB sleep 0.1
         ticks=$((ticks + 1))
     done
     return 1
@@ -548,12 +628,14 @@ start_direct_scanout() {
 }
 # Display log spam soon overwrites the kernel ring buffer; keep the early part.
 $BB dmesg > "$status_dir/dmesg-early.log" 2>/dev/null || true
+mark display-wait-begin
 drm_wait_ok=0
 wait_for_drm_connector && drm_wait_ok=1
+mark display-ready
 $BB dmesg > "$status_dir/dmesg-display.log" 2>/dev/null || true
 # xhci probes for over 8 s, and each driver registration restarts the kernel's
 # 10 s deferred-probe timeout that the display driver is waiting for.
-[ "${xhci_pending:-0}" -eq 1 ] && load_optional_module xhci-mtk-hcd-v2 &
+$BB grep -qx xhci-mtk-hcd-v2 /etc/ktr2-modules && load_optional_module xhci-mtk-hcd-v2 &
 if [ "$drm_wait_ok" -eq 1 ]; then
     gpu_state="$gpu_state drm=present"
     $BB printf 'display connector ready card=%s connector=%s\n' "$drm_card" "$connector_name" >> "$status_dir/display.log"
@@ -666,6 +748,8 @@ else
     status display "drm=absent weston=not-started direct-kms=not-started modeset=not-attempted"
 fi
 
+# USB console checks and Wi-Fi run in the background so they never delay the UI.
+bring_up_usb_and_wifi() {
 # The ConfigFS gadget is moved into the rootfs by PID 1. Verify that the
 # control tree, UDC binding and tty node remain visible after mdev has created
 # /dev; if the early gadget was not available, reconstruct the same ACM-only
@@ -1121,6 +1205,10 @@ else
     status wifi "scp=${scp_wifi_state:-unknown} phy=$phy_state interface=absent power=$wifi_power_rc wpa=not-started"
 fi
 
+mark wifi-done
+}
+bring_up_usb_and_wifi &
+
 # Bring up MT6637 Bluetooth via /dev/stpbt <-> hci_uart (N_HCI H4) bridge and BlueZ
 # so Steam Settings -> Bluetooth and PipeWire Bluetooth audio (A2DP/HFP) work cleanly.
 if [ -x /usr/sbin/ktr2-bt-bridge ] && [ -x /usr/libexec/bluetooth/bluetoothd ] && [ -S /run/dbus/system_bus_socket ]; then
@@ -1149,6 +1237,8 @@ if [ -x /usr/sbin/ktr2-bt-bridge ] && [ -x /usr/libexec/bluetooth/bluetoothd ] &
     ) &
 fi
 
+# In the background: nothing else waits for the mixer setup.
+set_up_audio() {
 # ALSA is independently observable and usable. Select the first real card and
 # create a volatile default configuration so aplay/arecord do not depend on a
 # distro default that points at a nonexistent card after cold boot.
@@ -1172,6 +1262,14 @@ if [ -r /proc/asound/cards ] && $BB grep -qE '^[[:space:]]*[0-9]+ \[' /proc/asou
     } > "$status_dir/asound.conf"
     $BB chmod 0644 "$status_dir/asound.conf"
     if command -v amixer >/dev/null 2>&1; then
+        # The amplifiers load their profiles asynchronously; give them time before
+        # concluding that a rebind is needed.
+        amp_wait=0
+        while [ "$amp_wait" -lt 80 ] && ! $BB grep -q 'Music' /sys/bus/i2c/devices/6-0058/profile 2>/dev/null; do
+            $BB sleep 0.1
+            amp_wait=$((amp_wait + 1))
+        done
+        $BB printf 'amp profile wait=%s00ms\n' "$amp_wait" >> "$status_dir/audio.log"
         # If booted from an older init_boot_a before reflashing, rebind oca72xxx I2C amps
         # while muted so they load /lib/firmware/ocs72xxx_cf.bin cleanly in rootfs.
         # Check for 'Music' in the loaded profile table (not '^>Music', since default
@@ -1210,6 +1308,10 @@ if [ -r /proc/asound/cards ] && $BB grep -qE '^[[:space:]]*[0-9]+ \[' /proc/asou
 else
     status audio "card=absent speaker=not-started microphone=not-started"
 fi
+
+mark audio-done
+}
+set_up_audio &
 
 # Keep input and power as separate capabilities. The MT6878 baseline exposes
 # the controller as an evdev device (CONFIG_INPUT_JOYDEV is disabled), so the
@@ -1250,6 +1352,7 @@ wakeup_count=absent
 [ -r /sys/power/wakeup_count ] && wakeup_count=available
 status power "state=$(echo "$state" | $BB tr ' ' ',') mem_sleep=$(echo "$mem_sleep" | $BB tr ' ' ',') wakeup_count=$wakeup_count suspend=explicit-only"
 
+mark input-done
 # Prepare the narrow non-root Game Mode device contract after mdev coldplug.
 # KMS card nodes remain root-only; PanVK/dma_heap/input/uinput/audio/hidraw nodes
 # get UID/GID 1000 access so Steam Game Mode and 32-bit WoW64 DXVK (which needs
@@ -1260,11 +1363,12 @@ grant_game_session_devices() {
     $BB chown 1000:1000 /run/user/1000 || return 1
     $BB chmod 0700 /run/user/1000 || return 1
     $BB chmod 0711 /run/ktr2 || return 1
+    # One call for all nodes: /dev/snd alone has over a hundred.
+    set --
     for node in /dev/mali0 /dev/dma_heap/system /dev/dma_heap/system-uncached /dev/dri/renderD* /dev/uinput /dev/snd/* /dev/hidraw*; do
-        [ -c "$node" ] || continue
-        $BB chown 0:1000 "$node" || return 1
-        $BB chmod 0660 "$node" || return 1
+        [ -c "$node" ] && set -- "$@" "$node"
     done
+    [ "$#" -eq 0 ] || { $BB chown 0:1000 "$@" && $BB chmod 0660 "$@"; } || return 1
     controller=$($BB readlink -f /dev/input/controller 2>/dev/null || true)
     case "$controller" in
         /dev/input/event[0-9]*)
@@ -1310,8 +1414,10 @@ grant_game_session_devices() {
     return 0
 }
 
+mark grant-begin
 grant_game_session_devices || $BB printf 'game-session device grant failed\n' >> "$status_dir/modules.log"
 
+mark grant-done
 # Start ktr2-hotplugd BEFORE ktr2-inputd and Steam so dynamically created
 # /dev/uinput virtual controllers (Steam Input "Microsoft X-Box 360 pad 0/1"),
 # Bluetooth controllers, and USB-C controllers/hidraw devices immediately get
@@ -1336,7 +1442,8 @@ if [ -x /usr/sbin/ktr2-inputd ]; then
     ) &
     inputd_pid=$!
     $BB printf 'inputd watchdog started=1 pid=%s\n' "$inputd_pid" >> "$status_dir/input-seat.log"
-    $BB sleep 0.4
+    # Only Steam needs the virtual hotkey pad at startup.
+    [ -e /run/media/steam/.ktr2/session-lite ] || $BB sleep 0.4
 fi
 
 $BB echo 'ktr2-rootfs: standalone Linux userspace reached; DRM/Wi-Fi/audio/input/power probes completed' > /dev/kmsg
@@ -1344,17 +1451,6 @@ $BB uname -a > /run/ktr2-rootfs-status || exit 1
 $BB cat /etc/os-release >> /run/ktr2-rootfs-status || exit 1
 $BB echo 'Local USB console only; password required if explicitly provisioned. SSH disabled.' >> /run/ktr2-rootfs-status
 $BB touch /run/ktr2-rootfs-ready || exit 1
-
-# Harden MT6375 + HL7139 + PD charging protection against high-power car/PD
-# chargers: enforce 10.5V SW OVP (well below MT6375's 14.5V HW cutoff), enable
-# JEITA battery thermal protection, and keep Type-C preferred_role=sink.
-if [ -d /sys/devices/platform/charger ]; then
-    $BB echo 1 > /sys/devices/platform/charger/sw_jeita 2>/dev/null || true
-    $BB echo 10500000 > /sys/devices/platform/charger/sw_ovp_threshold 2>/dev/null || true
-fi
-if [ -w /sys/class/typec/port0/preferred_role ]; then
-    $BB echo sink > /sys/class/typec/port0/preferred_role 2>/dev/null || true
-fi
 
 # Deferred post-boot cleanup of LK-residual unused clocks & power domains so
 # MT6878 SPM can drop 26M/VCORE rails during s2idle without risking early-boot
@@ -1376,6 +1472,31 @@ if [ -x /usr/sbin/ktr2-steam-seed-install ] &&
         $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null; then
     /usr/sbin/ktr2-steam-seed-install > "$status_dir/steam-seed.log" 2>&1 &
 fi
+
+# The system stayed up with a picture: allow the interconnect driver next time.
+(
+    $BB sleep 30
+    [ -c /dev/dri/card0 ] && [ "$($BB cat "$mmqos_state" 2>/dev/null)" = trying ] && echo ok > "$mmqos_state"
+) &
+
+# The lite session (ES-DE + RetroArch) lives in its own root on the Steam tail
+# and is selected by the marker file .ktr2/session-lite. After three quick
+# failures the Steam session is used until the next boot.
+lite_dir=/run/media/steam/lite
+lite_fails=0
+run_direct_session() {
+    if [ -e /run/media/steam/.ktr2/session-lite ] && [ "$lite_fails" -lt 3 ] &&
+            [ -x "$lite_dir/rootfs/usr/sbin/ktr2-lite-client" ] && $BB sh "$lite_dir/lite-mount.sh"; then
+        lite_t0="$($BB date +%s)"
+        $BB chroot "$lite_dir/rootfs" /usr/sbin/ktr2-game-session --run-direct
+        lite_rc=$?
+        if [ $(($($BB date +%s) - lite_t0)) -lt 8 ]; then lite_fails=$((lite_fails + 1)); else lite_fails=0; fi
+        # Keep the caller's own fast-failure counter for the Steam session.
+        [ "$lite_fails" -ge 3 ] && direct_fast_fails=-1
+        return "$lite_rc"
+    fi
+    /usr/sbin/ktr2-game-session --run-direct
+}
 
 # Start and supervise the non-root Steam Game Mode session after the verified seed
 # marker appears. Uses direct /dev/dri/card0 KMS (zero-copy PanVK DMA-BUF PRIME,
@@ -1409,7 +1530,8 @@ fi
                 if [ "$use_direct" -eq 1 ]; then
                     $BB printf 'game-session=running mode=direct restarts=%s\n' "$gs_restarts" > "$status_dir/game-session.status"
                     t0="$($BB date +%s 2>/dev/null || echo 0)"
-                    /usr/sbin/ktr2-game-session --run-direct > "$status_dir/game-session.log" 2>&1
+                    mark session-start
+                    run_direct_session > "$status_dir/game-session.log" 2>&1
                     gs_rc=$?
                     t1="$($BB date +%s 2>/dev/null || echo 0)"
                     if [ $((t1 - t0)) -lt 8 ]; then
