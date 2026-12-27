@@ -60,9 +60,20 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 
 1. [x] Repeatable build of the lite root in an ARM64 Ubuntu 24.04 container.
 2. [x] Python instead of PowerShell.
-3. [x] The faster `init_boot_a` is installed. Modules, input devices, sound card, Wi-Fi and picture are the
+3. [x] The faster `init_boot_a` is installed. Modules, sound card, Wi-Fi and picture are the
    same as before. To go back: `lite/init-boot-<time>/flash.sh current` on the device, or fastboot with
-   the released image in `downloads/base/`. Not yet tried with it: a cold start without USB, and suspend.
+   the released image in `downloads/base/`. The owner's cold start showed two
+   faults that the restarts over USB had missed; see step 3a.
+   - [ ] 3a. **Do this first. Suspend is unverified since December 27.** Two fixes are installed on the device
+     but NOT committed (`ktr2-rcS`, new `ktr2-stick-guard`, and a check in `ktr2.py deploy-base`):
+     the menu no longer scrolls left by itself, and the slow minute after start-up is gone (measured:
+     64 coprocessor timeouts before, 0 after). Then a suspend test hung the device: `mem` written straight
+     to `/sys/power/state` with an RTC alarm after 15 s, USB attached, without the preparation that
+     `ktr2-powerbuttond` does. It never woke and needed a forced restart. The skipping of unused devices
+     was active, so that fix is a possible cause, as are the direct write and the faster `init`.
+     Compare suspend through `ktr2-powerbuttond` with and without the skipping, with the owner at hand. The old
+     `ktr2-rcS` is on the device in `.ktr2/debug/before-stick-guard/`, with the logs of these tests beside it.
+     Then: cold start without USB by the owner, commit, and build the image again.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
    work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
    by hand.
@@ -90,6 +101,17 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 
 ## Findings to keep
 
+- **The sticks report false positions until 9 to 12 s after power-on.** The left one jumps between centre
+  and far left/up every 4 ms, the right one stays far left/up. ES-DE used to start later than that. Now
+  `ktr2-stick-guard` holds the gamepad until about 12.5 s, so the menu does not react before that.
+- **`clk-disable-unused.ko` and `mtk-pm-domain-disable-unused.ko` blocked the clock lock for a minute,**
+  from 20 to 84 s. `ktr2-rcS` of the base release loads them 15 s after start-up to save power in suspend. For
+  camera and video parts the kernel asks the video coprocessor (VCP), which has firmware but is not
+  running, and waits 1 s per request. Drivers that need a clock, such as the battery's, wait too. Skipping 28 devices
+  avoids it, but leaves the domains `cam-vcore`, `cam-ccu` and `cam-ccu-ao` on; the cost is not measured.
+- **A test over USB is not a test of use.** Check a cold start without USB, the gamepad in the first two
+  minutes, and suspend before calling a start-up change finished.
+- **Reading `clk_summary` in debugfs probably caused a kernel panic** (seen once, during such a test).
 - **The bootloader's fastboot works from macOS** (December 27). Writing the released `init_boot_a` with
   it was tested by reading it back and starting. `fastboot getvar` reports the device as unlocked and finds `init_boot_a`. To enter it from the
   running system, load `reboot-mode.ko` and `syscon-reboot-mode.ko` from `vendor_boot`, which the base
