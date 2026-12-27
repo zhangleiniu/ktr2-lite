@@ -1,6 +1,10 @@
-KTR2-Linux
-A modified version of KTR2-Q10-Steam-Linux
-https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux
+ktr2-lite
+A lightweight emulation system for the KT-R2 / Q10, derived from
+KTR2-Linux (https://github.com/zhangleiniu/KTR2-Linux), itself a modified version of
+KTR2-Q10-Steam-Linux (https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux).
+
+The first commit contains the files taken from KTR2-Linux without changes. All
+later changes, from December 2026 on, are in the commits after it.
 
 The original notice follows. The full license text is in LICENSE.
 
