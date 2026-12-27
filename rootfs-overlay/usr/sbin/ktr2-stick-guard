@@ -1,0 +1,67 @@
+#!/usr/bin/python3
+"""Hides the gamepad during start-up until its sticks report real positions.
+
+The two controller chips need 9 to 12 s after power-on. Until then the driver reports sticks that
+jump between the centre and far left/up, or stay there, and the menu scrolls by itself.
+Holds an exclusive grab (EVIOCGRAB) until all four axes have been near the centre for a while.
+"""
+import fcntl
+import glob
+import os
+import select
+import struct
+import sys
+import time
+
+AXES = (0, 1, 2, 5)          # ABS_X, ABS_Y, ABS_Z, ABS_RZ; 0 to 255
+CENTRE, NEAR = 128, 88
+SETTLED, LIMIT = 0.4, 25.0   # seconds without a far value; uptime at which to give up
+EVIOCGRAB = 0x40044590
+EVENT = struct.Struct('qqHHi')
+
+
+def uptime():
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def find(name):
+    for path in glob.glob('/sys/class/input/event*'):
+        with open(path + '/device/name') as file:
+            if file.read().strip() == name:
+                return '/dev/input/' + os.path.basename(path)
+    return None
+
+
+def main():
+    while not (path := find('KT Controller')):
+        if uptime() > LIMIT:
+            return 'no controller'
+        time.sleep(0.1)
+    pad = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    fcntl.ioctl(pad, EVIOCGRAB, 1)
+    print(f'{uptime():.2f} grabbed {path}', flush=True)
+    values, far = {}, uptime()
+    while uptime() < LIMIT:
+        if select.select([pad], [], [], 0.05)[0]:
+            data = os.read(pad, EVENT.size * 64)
+            for _, _, kind, code, value in EVENT.iter_unpack(data):
+                if kind == 3 and code in AXES:
+                    values[code] = value
+                    if abs(value - CENTRE) > NEAR:
+                        far = uptime()
+        if any(abs(values.get(axis, 0) - CENTRE) > NEAR for axis in AXES):
+            far = uptime()
+        if uptime() - far > SETTLED:
+            break
+    fcntl.ioctl(pad, EVIOCGRAB, 0)
+    # A program that opened the pad earlier may have read a far value; the kernel reports only
+    # changes, so make one.
+    for value in (CENTRE - 16, CENTRE):
+        os.write(pad, b''.join(EVENT.pack(0, 0, 3, axis, value) for axis in AXES if axis in values)
+                 + EVENT.pack(0, 0, 0, 0, 0))
+    return f'{uptime():.2f} released, axes {values}'
+
+
+if __name__ == '__main__':
+    print(main(), flush=True)
+    sys.exit(0)

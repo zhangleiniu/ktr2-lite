@@ -64,16 +64,13 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
    same as before. To go back: `lite/init-boot-<time>/flash.sh current` on the device, or fastboot with
    the released image in `downloads/base/`. The owner's cold start showed two
    faults that the restarts over USB had missed; see step 3a.
-   - [ ] 3a. **Do this first. Suspend is unverified since December 27.** Two fixes are installed on the device
-     but NOT committed (`ktr2-rcS`, new `ktr2-stick-guard`, and a check in `ktr2.py deploy-base`):
-     the menu no longer scrolls left by itself, and the slow minute after start-up is gone (measured:
-     64 coprocessor timeouts before, 0 after). Then a suspend test hung the device: `mem` written straight
-     to `/sys/power/state` with an RTC alarm after 15 s, USB attached, without the preparation that
-     `ktr2-powerbuttond` does. It never woke and needed a forced restart. The skipping of unused devices
-     was active, so that fix is a possible cause, as are the direct write and the faster `init`.
-     Compare suspend through `ktr2-powerbuttond` with and without the skipping, with the owner at hand. The old
-     `ktr2-rcS` is on the device in `.ktr2/debug/before-stick-guard/`, with the logs of these tests beside it.
-     Then: cold start without USB by the owner, commit, and build the image again.
+   - [x] 3a. Both faults are fixed (`ktr2-stick-guard`, and skipped devices in `ktr2-rcS`), and suspend works
+     with the fixes and the faster `init` (December 27). Through `ktr2-powerbuttond`, over USB with an RTC
+     alarm: 6 of 6 cycles woke with the skipping, 3 of 3 without it, at the same depth. The owner then
+     confirmed a cold start without USB, the controls in the first minute, and suspend in a game on
+     battery: 349 s without a wake-up in between. In that start the two late modules loaded within a second
+     instead of blocking for a minute. The earlier hang came, by elimination, from a test that wrote `mem`
+     directly; see the findings. The image was built again with the fixes but has not been flashed.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
    work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
    by hand.
@@ -97,6 +94,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 | Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
 | Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
 | Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, on the device since December 27; not tested separately |
+| Short pops from the speaker, about one per suspend | Heard by the owner in the USB test. Probably `ktr2-powerbuttond` switching the amplifier; not examined |
+| USB does not come back after `ktr2-suspend --deep` | Only this test mode detaches USB. Unplug the cable and plug it in again |
 | Shutting down for a restart took 6 to 11 s twice, but 29 s and an estimated 40 s in two others | Open; start-up was not affected |
 
 ## Findings to keep
@@ -108,7 +107,15 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   from 20 to 84 s. `ktr2-rcS` of the base release loads them 15 s after start-up to save power in suspend. For
   camera and video parts the kernel asks the video coprocessor (VCP), which has firmware but is not
   running, and waits 1 s per request. Drivers that need a clock, such as the battery's, wait too. Skipping 28 devices
-  avoids it, but leaves the domains `cam-vcore`, `cam-ccu` and `cam-ccu-ao` on; the cost is not measured.
+  avoids it, but leaves the domains `cam-vcore`, `cam-ccu` and `cam-ccu-ao` on. The suspend counters are the
+  same with and without the skipping; the power use is not measured.
+- **Never write `mem` to `/sys/power/state` directly; test with `ktr2-suspend --deep --rtc 20`.** The direct
+  write hung the device once. `ktr2-powerbuttond` first turns the display off, stops the game, detaches USB
+  in this mode, and keeps the INFRA power domain on, without which the chip hangs in suspend according to upstream's
+  comment. Which of these was missing is not known: the hang was not repeated on purpose.
+- **Two traps when examining suspend:** reading `/sys/power/wakeup_count` blocks the console while a wake-up
+  source is active, for example USB. `/proc/aed/reboot-reason` showed the same `WDT status: 2` after a clean
+  power-off, so it does not explain a hang.
 - **A test over USB is not a test of use.** Check a cold start without USB, the gamepad in the first two
   minutes, and suspend before calling a start-up change finished.
 - **Reading `clk_summary` in debugfs probably caused a kernel panic** (seen once, during such a test).

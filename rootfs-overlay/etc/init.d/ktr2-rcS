@@ -373,6 +373,8 @@ if [ -x /usr/sbin/ktr2-volumed ]; then
     volumed_pid=$!
     $BB printf 'volumed started=1 pid=%s\n' "$volumed_pid" >> "$status_dir/input-seat.log"
 fi
+# The sticks report far left until the controller chips are ready, after the menu appears.
+[ ! -x /usr/sbin/ktr2-stick-guard ] || /usr/sbin/ktr2-stick-guard > "$status_dir/stick-guard.log" 2>&1 &
 if [ -x /usr/sbin/ktr2-boostd ]; then
     /usr/sbin/ktr2-boostd > "$status_dir/boostd.log" 2>&1 &
     boostd_pid=$!
@@ -1284,6 +1286,14 @@ $BB touch /run/ktr2-rootfs-ready || exit 1
 (
     $BB sleep 15
     kver="$($BB uname -r 2>/dev/null)"
+    # Skip the camera and video parts. For each of them the kernel asks the video coprocessor (VCP),
+    # which does not run here, and waits 1 s per request while holding the clock lock: 58 s in
+    # total, in which buttons and the battery driver respond seconds late.
+    for dev in /sys/bus/platform/devices/disable-unused:*; do
+        case "$dev" in
+            *cam*|*clk-ccu*|*-dip*|*isp-main*|*img*|*wpe*|*vde*|*clk-topckgen@85) echo skipped > "$dev/driver_override" ;;
+        esac
+    done
     for unused_mod in clk-disable-unused mtk-pm-domain-disable-unused; do
         ko="/lib/modules/$kver/extra/$unused_mod.ko"
         if [ -f "$ko" ]; then

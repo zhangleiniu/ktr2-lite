@@ -220,7 +220,10 @@ mkdir -p $B $T
 echo __ARCHIVE__ | base64 -d | tar -xzf - -C $T
 for f in __FILES__; do
   sed -i 's/\r$//' $T/$f
-  case "$(head -c2 $T/$f)" in '#!') /bin/busybox sh -n $T/$f ;; esac
+  case "$(head -n1 $T/$f | tr -d '\0')" in
+    '#!'*python3) python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' $T/$f ;;
+    '#!'*) /bin/busybox sh -n $T/$f ;;
+  esac
   if [ -e /$f ] && [ ! -e $B/$f ]; then mkdir -p $B/$(dirname $f); cp -p /$f $B/$f; fi
 done
 sync; echo backup-ok
