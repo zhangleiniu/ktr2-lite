@@ -166,6 +166,8 @@ def main():
         return
     say('restarting')
     time.sleep(1)
+    # A regular restart shuts the drivers down. After a forced one, Wi-Fi did not start.
+    libc.reboot(0x01234567)
     with open('/proc/sysrq-trigger', 'w') as file:
         file.write('b')
 

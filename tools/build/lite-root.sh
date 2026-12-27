@@ -178,6 +178,8 @@ failed=0
 fail() { echo "FAILED: $*"; failed=1; }
 in_root dpkg-query -W -f '${Package}:${Architecture} ${Version}\n' | LC_ALL=C sort > /out/packages.txt
 diff /repo/manifests/packages-lite.txt /out/packages.txt || fail 'the packages differ from manifests/packages-lite.txt'
+session_path=$(sed -n 's/^export PATH=//p' "$R/usr/sbin/ktr2-game-mode")
+[ "$(in_root env PATH="$session_path" bash -c 'command -v shutdown')" = /usr/local/bin/shutdown ] || fail 'ES-DE would find another shutdown'
 in_root fc-match | grep -q '^NotoSans-SemiCondensed' || fail 'the default font has changed'
 broken=$(find "$R/usr/share/libretro" -xtype l)
 [ -z "$broken" ] || fail "broken links: $broken"

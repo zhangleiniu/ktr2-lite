@@ -13,22 +13,16 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 
 ## Current state
 
-- The lite session is the default on the test device. It is a second root in
-  `/run/media/steam/lite/rootfs` next to Steam, on base release 2026-12-06 with the fixes from
-  KTR2-Linux.
-- **Start-up:** 21.9 s from kernel start to ES-DE, down from 82 s to a usable Steam screen. The
+- **One system without Steam** is installed on the test device since December 27, written from the
+  running system with `ktr2.py flash-userdata`, without Windows. It takes 1.6 GB instead of 4.3 GB for
+  the two roots before, and 220 GB are free for games. The bootloader, kernel and `init_boot_a` are
+  still those of base release 2026-12-06.
+- **Start-up:** 18.5 s from kernel start to ES-DE, down from 82 s to a usable Steam screen. The
   bootloader adds an estimated 10 s. About 13 s of the rest is polling in the initramfs.
 - **Graphics:** OpenGL 4.6 through Zink on PanVK. Homebrew for NES, SNES, GBA, PlayStation, PSP,
   Dreamcast and Nintendo 64 shows a picture. SNES, PSP and Dreamcast hold about 59.5 fps.
-- **Build:** `tools/build/build-lite-root.sh` rebuilds the lite root from the base image and
-  locked downloads. The first build matched the hand-made root in all 583 package versions, without unexplained file
-  differences. It is installed on the device since December 27. The root set up by hand is kept as
-  `rootfs.handmade`; `install-root` does not touch it.
-- **Size:** the lite root takes 1.8 GB instead of 2.8 GB, its archive 705 MB instead of 1.5 GB, with
-  518 packages. Removed: compilers, debuggers and test programs, `/opt/ktr2/steam-deps`,
-  `linux-firmware` and fonts for rare scripts. Installed on December 27: start-up to ES-DE 21.0 s,
-  Wi-Fi connects, `ktr2-settings` opens, and SNES, PSP and Dreamcast hold 59.6 to 59.9 fps. The base
-  system still contains Steam and its libraries.
+- **Build:** `build-lite-root.sh` and `build-image.sh` make the system and the image from the base
+  image and locked downloads. Repeated builds of the root are identical. 497 packages.
 - **Tools:** `tools/device/ktr2.py` replaces the PowerShell scripts. See DEVELOPMENT.md for what
   has been run on the device.
 - **Settings:** the last entry in ES-DE's system list, one step left of the first, opens
@@ -44,9 +38,9 @@ Not tested: commercial games, sound output and suspend.
 1. [x] Repeatable build of the lite root in an ARM64 Ubuntu 24.04 container.
 2. [x] Python instead of PowerShell.
 3. [ ] When the owner is at hand: write the faster `init_boot_a`. It is built and self-tested but has
-   never booted; expected to save about 10 s. The image and `flash.sh` are on the device in
-   `/run/media/steam/lite/init-boot/`. If it does not start, the released `init_boot` must be
+   never booted; expected to save about 10 s. If it does not start, the released `init_boot` must be
    flashed back with SP Flash Tool.
+   The image on the device was erased with the data on December 27: make it again with `build-init.sh`.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
    work (December 27). Still open: start-up by stopwatch, sound, suspend,
    and the settings by hand.
@@ -55,22 +49,10 @@ Not tested: commercial games, sound output and suspend.
 6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
    networks and networks with user accounts (802.1X).
 7. [x] Slimming of the lite root. Programs for the device are now compiled in the build container.
-   Possible later: Ubuntu's own RetroArch package with Qt, about 70 MB, estimated.
    - [ ] Look into the GPU memory use of ES-DE.
-8. [ ] **Next:** an image without Steam, with one root instead of two. Built on December 27, not yet
-   flashed: 1.6 GB instead of 4.3 GB for both roots, 1.5 GiB to flash,      497 packages. Checked on the
-   computer: all libraries are found, RetroArch starts, the start script runs to the end in a
-   container, and `ktr2-storage` formats and keeps data as intended. Remaining steps:
-   - [x] Run the new root as trial root on the current system: ES-DE after 20.7 s, SNES, PSP and
-     Dreamcast at 59.6 to 59.7 fps, Wi-Fi connects, `ktr2-settings` opens. This does not test the new
-     start script and storage layout.
-   - [ ] With the owner at hand, `ktr2.py flash-userdata --write`. No Windows needed, unless the device
-     does not start afterwards. The writer was tested on a loop device, and its check mode on the device;
-     it has never written the real partition. The image is already on the device. This erases all data,
-     including the `init_boot_a` of step 3, which `build-init.sh` can make again.
-   - [ ] Check start-up, Wi-Fi, sound, power-off and the USB console, then write the new `init_boot_a`.
-   The new `ktr2-rcS` and `ktr2-storage` expect a 4 GiB root. Do not install them with `deploy-base`
-   on the current Steam-based system: it would format its data area.
+8. [x] An image without Steam, with one root instead of two. Checked after flashing: picture, all
+   services, Wi-Fi scan, a restart, and that the data area is kept. Games and `ktr2-settings` were
+   checked in the same root before flashing.
 9. [ ] Later: game transfer over Wi-Fi, backup of saves, 1620x1080 internally.
 
 ## Known problems
@@ -105,6 +87,10 @@ Not tested: commercial games, sound output and suspend.
 - **WirePlumber keeps the volume of the sink itself,** in `home/.local/state/wireplumber/`. The
   brightness is not kept by anything, so `ktr2-game-mode` restores it from
   `home/.config/ktr2-lite/brightness`.
+- **After a forced restart (sysrq), Wi-Fi did not start:** the chip answered with an I/O error, and a
+  regular restart cured it. `flash-userdata.py` now restarts regularly; that has not been run yet.
+- **`/usr/sbin/shutdown` belongs to systemd and fails here.** Ours is in `/usr/local/bin`, which comes
+  first in `PATH`; the build checks it.
 - **A console login does not mean the system has started.** ES-DE appears later.
 - **Do not use `gamescopectl screenshot`.** The session restarted after it once; use
   `tools/on-device/shot.sh`.
