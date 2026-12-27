@@ -154,9 +154,9 @@ cd tools/on-device
 | `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |
 | `build_gamescope_noble_*.sh` | Upstream's gamescope build, for an ARM64 Ubuntu 24.04 container | Not run in this project |
 
-`ktr2.py exec`, `run`, `install-root`, `rollback-root`, `deploy-lite`, `deploy-boostd` and
+`ktr2.py exec`, `run`, `install-root`, `rollback-root`, `deploy-lite`, `deploy-base`, `deploy-boostd` and
 `reboot-report`, with `export-state.sh`, `shot.sh` and `steady.sh`, have been run on the device from
-macOS. `deploy-base` has only been run against the simulated handheld in `tests/`. The other
+macOS. The other
 `on-device/` scripts have not been run since they were rearranged.
 
 ```sh

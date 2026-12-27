@@ -29,18 +29,19 @@ Measured on one device, December 2026:
 
 | | |
 |---|---|
-| Start-up | 19 s from kernel start to ES-DE. The bootloader adds an estimated 10 s |
+| Start-up | About 7.4 s from kernel start to ES-DE. The bootloader adds an estimated 10 s |
 | Frame rate | About 59.5 fps in SNES, PSP and Dreamcast homebrew |
 | Shows a picture with homebrew | NES, SNES, GBA, PlayStation, PSP, Dreamcast, Nintendo 64 |
-| Works | Controls, Wi-Fi with a saved network, reboot and power-off from ES-DE |
-| Not tested | Commercial games, sound output, suspend |
+| Commercial games | PlayStation, GBA and PSP at 58 to 60 fps, measured in menus and intros. GameCube and PlayStation 2 are partly slower; see the roadmap |
+| Works | Controls, sound, Wi-Fi, suspend, reboot and power-off from ES-DE |
+| Not tested | Long play, Wii games, battery drain in suspend |
 
 Known problems:
 
 - The `swanstation` core shows a white screen without a PlayStation BIOS.
 - `mupen64plus_next` crashes with one homebrew ROM.
 - Games are drawn at 1080×720. The full 1620×1080 needs a much higher GPU clock.
-- The faster `init.c` has been built and self-tested but never booted.
+- Short pops from the speaker have been heard during suspend tests.
 
 ## Controls
 

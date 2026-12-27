@@ -38,11 +38,9 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 - **ES-DE only starts the first emulator it knows for a system.** For PlayStation, NES and 17 others
   that core is not installed, so games did not start from the menu. `tools/build/es_systems.py` now
   writes entries with installed cores. Installed on the device; Symphony of the Night starts from the
-  menu and returns to it. The image was made again
-  with them but has not been flashed.
+  menu and returns to it.
 - **"Close Content" returns to ES-DE** (December 27) instead of stopping in RetroArch's menu:
-  `quit_on_close_content = "2"`. Tested on the device with a PlayStation game started from ES-DE. The
-  image made before does not have it yet.
+  `quit_on_close_content = "2"`. Tested on the device with a PlayStation game started from ES-DE.
 - **Put games directly in the system's folder:** ES-DE shows a folder per game as a folder.
 
 - **GameCube, Wii and PlayStation 2** (December 27): the `dolphin` and `armsx2` cores are installed and
@@ -53,6 +51,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   `pcee2` gave 40 to 45 fps in the same Genji cutscene, so it is not installed. Holding the big cores
   at 2.5 GHz did not help Metroid Prime.
 
+- **The image in `out/image/`** was built on December 27 with everything above and the fixes of step 3a. It
+  has not been flashed; the device has the same changes, installed one by one.
 - **Sound and suspend work,** reported by the owner on December 27. Battery drain in suspend has not been
   measured.
 
@@ -70,7 +70,7 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
      confirmed a cold start without USB, the controls in the first minute, and suspend in a game on
      battery: 349 s without a wake-up in between. In that start the two late modules loaded within a second
      instead of blocking for a minute. The earlier hang came, by elimination, from a test that wrote `mem`
-     directly; see the findings. The image was built again with the fixes but has not been flashed.
+     directly; see the findings.
 4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
    work (December 27), as do sound and suspend. Still open: start-up by stopwatch and the settings
    by hand.
