@@ -65,6 +65,7 @@ Known problems:
 | `src/bootstrap/` | Initramfs `init`, its tests, and the device daemons |
 | `patches/` | gamescope patch and pinned PanVK sources |
 | `downloads.lock.json` | Third-party downloads and their hashes |
+| `manifests/` | Packages in the base system and in the lite root |
 | `tools/` | See [Development](docs/DEVELOPMENT.md) |
 
 ## License

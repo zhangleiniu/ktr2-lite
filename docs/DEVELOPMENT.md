@@ -52,8 +52,8 @@ tools/device/run.ps1 -Script $t/shot.sh -Upload $t/scanout.py -OutDir out
 | `build_gamescope_noble_*.sh` | Upstream's gamescope build, for an ARM64 Ubuntu 24.04 container | Not run in this project |
 
 The device scripts were rearranged from working ones when this repository was created.
-In this form, their syntax and uploads have been checked, but they have not been run
-on the device.
+In this form, `serial.ps1`, `run.ps1` and `export-state.sh` have been run on the
+device. The others have not.
 
 ## Factory modules
 
@@ -73,14 +73,22 @@ skipped from then on.
 
 ## Third-party downloads
 
-ES-DE 3.5.0 is locked by hash. RetroArch and the cores are not locked yet, and
-`fetch-downloads.mjs` refuses them. The libretro build server replaces the cores
-daily and keeps dated RetroArch builds for about two weeks, so the versions in use
-must be read from the device first, and copies kept.
+`downloads.lock.json` holds the hashes of the versions tested on the device. Check or
+fetch them with:
+
+```sh
+node tools/fetch-downloads.mjs downloads
+```
+
+The libretro build server replaces the cores daily and keeps dated RetroArch builds
+for about two weeks. On December 27, 2026, four cores had already changed: `fceumm`,
+`parallel_n64`, `pcsx_rearmed` and `swanstation`. Copies of the tested files must be
+kept, because a fresh download will fail for more of them over time.
 
 ## Next steps
 
-1. Run `export-state.sh`, and lock the downloads.
-2. Write a repeatable build script for the lite root.
+1. Write a repeatable build script for the lite root, to run in an ARM64 Ubuntu 24.04
+   container.
+2. Replace the PowerShell scripts with Python, so that they also run on macOS.
 3. Add settings for Wi-Fi, brightness and volume.
 4. Build an image without Steam and the compilers.
