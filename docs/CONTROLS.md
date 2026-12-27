@@ -1,7 +1,8 @@
 # Controls
 
 Every emulator is a RetroArch core, so SDL's mapping and RetroArch are enough; no mapping tool such as
-AntiMicroX is needed. Key codes were measured on the device; the owner reported the positions.
+AntiMicroX is needed. Key codes were measured on the device; the owner reported the positions
+and found Fn on the left by trying it (December 27); Select at the top left follows from that.
 
 ## Function buttons
 
@@ -9,8 +10,8 @@ AntiMicroX is needed. Key codes were measured on the device; the owner reported 
 |---|---|---|---|
 | Top right | `BTN_START`, start | Main menu | Start |
 | Right | `KEY_HOMEPAGE`, guide | - | RetroArch menu |
-| Top left or left, position not confirmed | `BTN_SELECT`, back | List options | Select |
-| The other one | `KEY_MENU`, misc1 | - | **Fn**, held with another button |
+| Top left | `BTN_SELECT`, back | List options | Select |
+| Left | `KEY_MENU`, misc1 | - | **Fn**, held with another button |
 
 | Fn with | Action |
 |---|---|
