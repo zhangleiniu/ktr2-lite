@@ -16,6 +16,9 @@
  *        Cortex-A55 little cores (0-3) at nice 0.
  *      - Restores steamwebhelper big-core layout and drops back to low-power
  *        idle 4s after exiting back to Steam UI.
+ * 3. While only an emulator is running (KTR2 Lite session): a moderate profile.
+ *    schedutil CPU clocks, no pinning, and a fixed GPU clock that is just high
+ *    enough for gamescope to compose every frame, raised only under GPU load.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -66,6 +69,18 @@
 #define IDLE_CPU4_MIN "1000000"
 #define IDLE_CPU0_MIN "450000"
 #define IDLE_GPU_FLOOR "35"
+
+/* Emulator profile. At 1080x720 internal resolution gamescope's composition
+ * holds 60 fps from 642 MHz (OPP 18) up; 3D cores still drop frames at 686 MHz. */
+#define PATH_GPU_UTIL "/proc/mtk_mali/gpu_utilization"
+#define EMU_GPU_INTERVAL_MS 250
+#define EMU_GPU_WARMUP_MS 4000     /* loading and shader builds are not game load */
+#define EMU_GPU_UP_PCT 93          /* averaged over about 2 s: single readings jump around */
+#define EMU_GPU_DOWN_PCT 85
+#define EMU_GPU_DOWN_MS 5000       /* doubled each time stepping down turns out too early */
+#define EMU_GPU_DOWN_MAX_MS 80000
+static const int k_emu_opps[] = { 12, 6, 0 };
+#define EMU_OPP_COUNT ((int)(sizeof(k_emu_opps) / sizeof(k_emu_opps[0])))
 
 /* Q10 Mali-G615 MC2 OPP table (index 0..34, in MHz) */
 static const int k_gpu_opp_mhz[35] = {
@@ -336,6 +351,46 @@ static int query_steam_ui_focused(void) {
     return result;
 }
 
+static int g_emu_level = 0;
+static int g_emu_avg = 0; /* percent * 16 */
+static uint64_t g_emu_tune_from = 0;
+static uint64_t g_emu_calm_since = 0;
+static uint64_t g_emu_lowered_at = 0;
+static uint64_t g_emu_down_ms = EMU_GPU_DOWN_MS;
+
+static void reset_emulator_gpu(uint64_t t) {
+    g_emu_level = g_emu_avg = 0;
+    g_emu_tune_from = t + EMU_GPU_WARMUP_MS;
+    g_emu_calm_since = g_emu_lowered_at = 0;
+    g_emu_down_ms = EMU_GPU_DOWN_MS;
+}
+
+static int emu_opp(int gpu_ceil) {
+    int opp = k_emu_opps[g_emu_level];
+    return opp < gpu_ceil ? gpu_ceil : opp;
+}
+
+static void apply_emulator_profile(void) {
+    int a78_max = 2500000, a55_max = 2000000, gpu_ceil = 0, full_ddr = 1, full_perf_gov = 1;
+    compute_tdp_caps(&a78_max, &a55_max, &gpu_ceil, &full_ddr, &full_perf_gov);
+    if (g_dma_lat_fd >= 0) {
+        close(g_dma_lat_fd);
+        g_dma_lat_fd = -1;
+    }
+    write_sysfs_int(PATH_CPU4_MAX, a78_max);
+    write_sysfs_int(PATH_CPU0_MAX, a55_max);
+    write_sysfs(PATH_CPU4_MIN, IDLE_CPU4_MIN);
+    write_sysfs(PATH_CPU0_MIN, IDLE_CPU0_MIN);
+    write_sysfs(PATH_CPU4_GOV, "schedutil");
+    write_sysfs(PATH_CPU0_GOV, "schedutil");
+    write_sysfs(PATH_SCHED_EAS, "1");
+    write_sysfs(PATH_DDR_OPP, "255");
+    write_sysfs(PATH_MALI_POWER_POLICY, "coarse_demand");
+    write_sysfs_int(PATH_GPU_CEIL, gpu_ceil);
+    write_sysfs_int(PATH_GPU_FIX, g_cfg.gpu_manual ? mhz_to_closest_opp(g_cfg.gpu_mhz)
+                                                   : emu_opp(gpu_ceil));
+}
+
 static void apply_boost(int active) {
     int a78_max = 2500000, a55_max = 2000000, gpu_ceil = 0, full_ddr = 1, full_perf_gov = 1;
     compute_tdp_caps(&a78_max, &a55_max, &gpu_ceil, &full_ddr, &full_perf_gov);
@@ -428,6 +483,65 @@ static int read_small_file(const char *path, char *buf, size_t cap, int nul_to_s
     while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' || buf[n - 1] == ' '))
         buf[--n] = '\0';
     return (int)n;
+}
+
+/* By executable, not by comm: PPSSPP renames RetroArch's main thread. */
+static int is_emulator_process(pid_t pid) {
+    char link[64], exe[256];
+    snprintf(link, sizeof(link), "/proc/%d/exe", (int)pid);
+    ssize_t n = readlink(link, exe, sizeof(exe) - 1);
+    if (n <= 0)
+        return 0;
+    exe[n] = '\0';
+    const char *name = strrchr(exe, '/');
+    name = name ? name + 1 : exe;
+    static const char *const emulators[] = {
+        "retroarch", "PPSSPPSDL", "dolphin-emu", "dolphin-emu-nogui", "flycast",
+        "melonDS", "duckstation-qt", "duckstation-nogui", "mupen64plus",
+        NULL
+    };
+    for (int i = 0; emulators[i]; i++) {
+        if (strcmp(name, emulators[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* Raises the fixed GPU clock when the emulator itself loads the GPU, and lowers
+ * it again once the load would also fit the next lower step. */
+static void tune_emulator_gpu(uint64_t t) {
+    char buf[128];
+    if (g_cfg.gpu_manual || t < g_emu_tune_from ||
+        read_small_file(PATH_GPU_UTIL, buf, sizeof(buf), 0) <= 0)
+        return;
+    char *p = strstr(buf, "ACTIVE=");
+    if (!p)
+        return;
+    g_emu_avg += (atoi(p + 7) * 16 - g_emu_avg) / 8;
+    int util = g_emu_avg / 16;
+    int level = g_emu_level;
+    if (util >= EMU_GPU_UP_PCT && level < EMU_OPP_COUNT - 1) {
+        level++;
+        if (g_emu_lowered_at && t - g_emu_lowered_at < 10000 && g_emu_down_ms < EMU_GPU_DOWN_MAX_MS)
+            g_emu_down_ms *= 2;
+    } else if (level > 0 && util < EMU_GPU_DOWN_PCT) {
+        if (!g_emu_calm_since)
+            g_emu_calm_since = t;
+        if (t - g_emu_calm_since >= g_emu_down_ms) {
+            level--;
+            g_emu_lowered_at = t;
+        }
+    } else {
+        g_emu_calm_since = 0;
+    }
+    if (level != g_emu_level) {
+        g_emu_level = level;
+        g_emu_calm_since = 0;
+        g_emu_avg = 80 * 16;
+        apply_emulator_profile();
+        fprintf(stderr, "ktr2-boostd: emulator GPU load %d%% -> %d MHz\n", util, k_gpu_opp_mhz[k_emu_opps[level]]);
+        fflush(stderr);
+    }
 }
 
 static int is_wine_helper_exe(const char *comm) {
@@ -566,7 +680,8 @@ static void adjust_steamwebhelper_for_mode(int game_mode) {
     closedir(d);
 }
 
-static int scan_active_games(int ui_focused) {
+static int scan_active_games(int ui_focused, int *emulator) {
+    *emulator = 0;
     DIR *d = opendir("/proc");
     if (!d)
         return 0;
@@ -587,6 +702,11 @@ static int scan_active_games(int ui_focused) {
         snprintf(path, sizeof(path), "/proc/%d/comm", (int)pid);
         if (read_small_file(path, comm, sizeof(comm), 0) <= 0)
             continue;
+
+        if (is_emulator_process(pid)) {
+            *emulator = 1;
+            continue;
+        }
 
         if (strcmp(comm, "reaper") == 0) {
             snprintf(path, sizeof(path), "/proc/%d/cmdline", (int)pid);
@@ -692,6 +812,9 @@ int main(void) {
 
     int boosted = 0;
     int game_active = 0;
+    int emulator = 0;
+    uint64_t last_emu_tune = 0;
+    int was_sleeping = 0;
     int ui_focused = 0;
     uint64_t boost_until = 0;
     uint64_t last_rescan = now_ms();
@@ -702,12 +825,18 @@ int main(void) {
     while (!g_stop) {
         uint64_t t = now_ms();
         int sys_sleeping = (access(PATH_SLEEPING, F_OK) == 0);
+        if (was_sleeping && !sys_sleeping && emulator)
+            apply_emulator_profile(); /* sleep changed the clocks */
+        was_sleeping = sys_sleeping;
 
         if (g_reload_cfg) {
             g_reload_cfg = 0;
             load_user_perf_cfg();
             if (!sys_sleeping) {
-                apply_boost(boosted);
+                if (emulator)
+                    apply_emulator_profile();
+                else
+                    apply_boost(boosted);
             }
             fprintf(stderr, "ktr2-boostd: reloaded perf.conf (tdp=%dW, gpu=%s@%dMHz, profile=%s, boost=%d)\n",
                     g_cfg.tdp_watts, g_cfg.gpu_manual ? "manual" : "auto",
@@ -734,7 +863,21 @@ int main(void) {
             int focused = query_steam_ui_focused();
             if (focused >= 0)
                 ui_focused = focused;
-            game_active = scan_active_games(ui_focused);
+            int prev_emulator = emulator;
+            game_active = scan_active_games(ui_focused, &emulator);
+            if (game_active)
+                emulator = 0; /* the full game profile wins */
+            if (emulator != prev_emulator) {
+                fprintf(stderr, "ktr2-boostd: emulator %s\n", emulator ? "active" : "exited");
+                fflush(stderr);
+                reset_emulator_gpu(t);
+                if (emulator)
+                    apply_emulator_profile();
+                else
+                    apply_boost(0);
+                boosted = 0;
+                boost_until = 0;
+            }
             last_game_scan = t;
             last_overlay_scan = t;
             if (game_active && !prev_game) {
@@ -753,7 +896,12 @@ int main(void) {
             }
         }
 
-        int want_boost = (!sys_sleeping) && (game_active || (t < boost_until));
+        if (!sys_sleeping && emulator && (t - last_emu_tune) >= EMU_GPU_INTERVAL_MS) {
+            last_emu_tune = t;
+            tune_emulator_gpu(t);
+        }
+
+        int want_boost = (!sys_sleeping) && !emulator && (game_active || (t < boost_until));
         if (want_boost && !boosted) {
             apply_boost(1);
             boosted = 1;
@@ -774,7 +922,8 @@ int main(void) {
             pfds[i].revents = 0;
         }
 
-        int timeout_ms = game_active ? OVERLAY_SCAN_INTERVAL_MS : GAME_SCAN_INTERVAL_MS;
+        int timeout_ms = game_active ? OVERLAY_SCAN_INTERVAL_MS
+                                     : emulator ? EMU_GPU_INTERVAL_MS : GAME_SCAN_INTERVAL_MS;
         if (boosted && !game_active && t < boost_until) {
             uint64_t rem = boost_until - t;
             if ((int)rem < timeout_ms)
@@ -820,7 +969,7 @@ int main(void) {
             }
             boosted = 0;
             boost_until = 0;
-        } else if (got_input) {
+        } else if (got_input && !emulator) {
             if (!boosted) {
                 apply_boost(1);
                 boosted = 1;
@@ -840,7 +989,7 @@ int main(void) {
             boosted = 0;
         }
 
-        if (need_rescan || (!boosted && (t - last_rescan) >= RESCAN_INTERVAL_MS)) {
+        if (need_rescan || (!boosted && !emulator && (t - last_rescan) >= RESCAN_INTERVAL_MS)) {
             close_input_devs(devs, ndevs);
             ndevs = open_input_devs(devs, MAX_DEVS);
             last_rescan = t;
