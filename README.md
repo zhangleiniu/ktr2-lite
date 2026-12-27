@@ -41,15 +41,18 @@ Known problems:
 - The `swanstation` core shows a white screen without a PlayStation BIOS.
 - `mupen64plus_next` crashes with one homebrew ROM.
 - Games are drawn at 1080×720. The full 1620×1080 needs a much higher GPU clock.
-- Short pops from the speaker have been heard during suspend tests.
 
 ## Controls
 
 | Buttons | Action |
 |---|---|
-| Select + Start | Leave the game |
-| Guide | RetroArch menu; "Close Content" there also leaves the game |
-| Select + R1 / L1 | Save / load state |
+| Right function button | RetroArch menu; "Close Content" there also leaves the game |
+| Fn (left function button) + Start (top right) | Leave the game |
+| Fn + R1 / L1 | Save / load state |
+| Fn + R2 | Fast forward while held |
+| Fn + Y | Show or hide the frame rate |
+
+The buttons in each system's games are in [Controls](docs/CONTROLS.md).
 
 ## Repository layout
 

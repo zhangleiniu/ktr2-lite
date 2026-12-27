@@ -51,9 +51,12 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   `pcee2` gave 40 to 45 fps in the same Genji cutscene, so it is not installed. Holding the big cores
   at 2.5 GHz did not help Metroid Prime.
 
-- **Controls** (December 27): a button of its own, Fn, for shortcuts instead of Select, GameCube, GBA, Game Boy and NES buttons as printed, and a
-  DualShock for PlayStation. See [CONTROLS.md](CONTROLS.md). `ktr2-inputd` no longer types Steam's Ctrl+1 and Ctrl+2.
-  Tested with injected events in mGBA, `pcsx_rearmed`, `dolphin` and `ktr2-settings`; not yet by hand or after a cold start.
+- **Controls** (December 27): shortcuts use a button of their own, Fn, instead of Select. GameCube, GBA, Game Boy
+  and NES buttons are as printed, and PlayStation games see a DualShock. See [CONTROLS.md](CONTROLS.md).
+  `ktr2-inputd` no longer types Steam's Ctrl+1 and Ctrl+2. Tested with injected events: the shortcuts in mGBA,
+  leaving a game or `ktr2-settings`, A and B on GBA, A on GameCube, and the left stick on PlayStation. On Game Boy
+  and NES only the loading of the remap file was checked. The owner found Fn by hand; the rest by hand, a cold start
+  and suspend with the new layout are open.
 
 - **The image in `out/image/`** was built on December 27 with everything above and the fixes of step 3a. It
   has not been flashed; the device has the same changes, installed one by one. It lacks the later
@@ -177,6 +180,8 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 - **`/usr/sbin/shutdown` belongs to systemd and fails here.** Ours is in `/usr/local/bin`, which comes
   first in `PATH`; the build checks it.
 - **A console login does not mean the system has started.** ES-DE appears later.
+- **Do not run `test_storage.py` in parallel with the other tests.** It failed once that way and passed alone,
+  probably because the containers share the loop devices.
 - **Do not use `gamescopectl screenshot`.** The session restarted after it once; use
   `tools/on-device/shot.sh`.
 
