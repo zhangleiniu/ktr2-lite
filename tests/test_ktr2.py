@@ -132,6 +132,17 @@ class Console(unittest.TestCase):
         self.assertEqual((LITE / 'home').stat().st_uid, 1000)
         self.assertFalse(list(LITE.rglob('*.new')))
 
+    def test_deploy_lite_without_trial_root(self):
+        (LITE / 'rootfs').rename(LITE / 'moved')
+        try:
+            status, out, _ = self.main('deploy-lite')
+        finally:
+            (LITE / 'moved').rename(LITE / 'rootfs')
+        self.assertEqual(status, 0, out)
+        name = 'usr/sbin/ktr2-lite-client'
+        self.assertEqual((ROOT / name).read_bytes(), (REPO / 'rootfs-lite-overlay' / name).read_bytes())
+        self.assertTrue(os.statvfs(ROOT).f_flag & os.ST_RDONLY)
+
     def test_install_root(self):
         def read(name):
             return (LITE / name / 'version').read_text()
@@ -139,7 +150,7 @@ class Console(unittest.TestCase):
         def install(url, sums):
             return ktr2.run_script(ktr2.ON_DEVICE / 'install-root.sh', port=self.port, variables={
                 'MODE': 'install', 'URL': url, 'SUMS': sums, 'MIN_KB': '1', 'LITE_DIR': str(LITE)[len(str(ROOT)):]})
-        names = ('lite-rootfs.tar.gz', 'lite-home.tar.gz', 'lite-mount.sh')
+        names = ('lite-rootfs.tar.gz', 'lite-mount.sh')
         (LITE / 'rootfs/version').write_text('old')
         client = LITE / 'rootfs/usr/sbin/ktr2-lite-client'
         client.parent.mkdir(parents=True, exist_ok=True)
@@ -149,9 +160,9 @@ class Console(unittest.TestCase):
         (LITE / 'home/save').write_text('mine')
         with tempfile.TemporaryDirectory() as t:
             subprocess.run("""set -e
-                mkdir -p rootfs/usr/sbin home; printf new > rootfs/version; echo theirs > home/save; echo x > home/asset
+                mkdir -p rootfs/usr/sbin; printf new > rootfs/version
                 echo '#!/bin/sh' > rootfs/usr/sbin/ktr2-lite-client; chmod 755 rootfs/usr/sbin/ktr2-lite-client
-                tar -czf lite-rootfs.tar.gz rootfs; tar -czf lite-home.tar.gz home; echo : > lite-mount.sh
+                tar -czf lite-rootfs.tar.gz rootfs; echo : > lite-mount.sh
                 sha256sum lite-* > SHA256SUMS""", shell=True, check=True, cwd=t)
             sums = Path(t, 'SHA256SUMS').read_text().strip()
             with ktr2.serve(t, names, '127.0.0.1') as url:
@@ -162,10 +173,21 @@ class Console(unittest.TestCase):
                 self.assertEqual(status, 0, output)
         self.assertEqual((read('rootfs'), read('rootfs.prev')), ('new', 'old'))
         self.assertEqual((LITE / 'home/save').read_text(), 'mine')
-        self.assertTrue((LITE / 'home/asset').exists())
         self.assertFalse((LITE / 'incoming').exists())
         self.assertEqual(self.main('rollback-root')[0], 0)
         self.assertEqual((read('rootfs'), read('rootfs.prev')), ('old', 'new'))
+        # Without a previous root, the system's own session is used, if it has one.
+        subprocess.run(['rm', '-r', LITE / 'rootfs.prev'], check=True)
+
+        def rollback(client):
+            return ktr2.run_script(ktr2.ON_DEVICE / 'install-root.sh', port=self.port,
+                                   variables={'MODE': 'rollback', 'SYSTEM_CLIENT': client})[1]
+        self.assertNotEqual(rollback('/missing'), 0)
+        self.assertEqual(read('rootfs'), 'old')
+        self.assertEqual(rollback('/bin/true'), 0)
+        self.assertFalse((LITE / 'rootfs').exists())
+        self.assertEqual(rollback('/bin/true'), 0)
+        self.assertEqual(read('rootfs'), 'old')
 
     def test_deploy_base(self):
         files = ['etc/init.d/ktr2-rcS', 'etc/mdev.conf']

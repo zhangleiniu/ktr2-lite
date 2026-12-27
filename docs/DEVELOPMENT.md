@@ -11,44 +11,78 @@ Development happens on macOS or Linux. Windows is only needed for flashing.
 Read the safety rules in [CLAUDE.md](../CLAUDE.md) before using a tool that changes the device.
 Plans and findings are in [ROADMAP.md](ROADMAP.md).
 
-## Building the lite root
+## Building the system
 
 Put these files in `downloads/` (ignored by git), or name another folder in `KTR2_DOWNLOADS`:
 
 - the files and cores in `downloads.lock.json`; see [below](#third-party-downloads)
 - `base/userdata_q10_6g128_linux_20261206.simg`, from `spflash/` in upstream's release
   archive of December 6, 2026
+- `modules/mmqos-mt6878.ko` and `modules/sec-rng.ko`, see [Factory modules](#factory-modules).
+  Without them the build prints a warning and the device starts about 10 s later.
 
 ```sh
-tools/build/build-lite-root.sh
+tools/build/build-lite-root.sh    # the root file system
+tools/build/build-image.sh        # the image to flash, from that root
 ```
 
-This takes about one minute, and two or three the first time. It writes to `out/lite-root/`:
+Each takes about half a minute, and the first run of the first one two or three. The first writes to
+`out/lite-root/`:
 
 | File | Contents |
 |---|---|
-| `lite-rootfs.tar.gz` | `rootfs/`, for `/run/media/steam/lite/` |
-| `lite-home.tar.gz` | `home/` with the PPSSPP assets, for the same place |
-| `lite-mount.sh` | Goes next to them |
+| `lite-rootfs.tar.gz` | `rootfs/`, the whole system; as trial root for `/run/media/steam/lite/` |
+| `lite-mount.sh` | Goes next to it |
 | `packages.txt`, `unpackaged.txt` | What the root contains |
 
 The script unpacks the base image, installs Ubuntu packages from a fixed
 [snapshot](https://snapshot.ubuntu.com), adds ES-DE, RetroArch and the cores, and copies
-`rootfs-lite-overlay/` over it. It leaves out Steam's installation archive and libraries, unused
-firmware, and fonts for rare scripts. The root has no compiler or debugger; see
+`rootfs-overlay/` and `rootfs-lite-overlay/` over it. It leaves out Steam's installation archive,
+libraries and helpers, Weston, the SSH server, unused firmware, manuals, translations, and fonts for
+rare scripts. The root has no compiler or debugger; see
 [Compiling](#compiling-for-the-handheld). The build fails if a
 download has the wrong hash, the packages differ from `manifests/packages-lite.txt`, a library is
 missing, or RetroArch does not start. Repeated builds give identical archives.
 
-To install the result, connect the handheld by USB and to the same Wi-Fi as the computer:
+`build-image.sh` writes `out/image/userdata.simg`. It takes the root password for the USB console
+from the file described under [USB console](#usb-console) and stores its hash in the image, so do not
+share the image. To replace the installed system over Wi-Fi, with a trial root running (see below):
+
+```sh
+tools/device/ktr2.py flash-userdata            # copies the image and checks, about three minutes
+tools/device/ktr2.py flash-userdata --write    # ERASES the installed system, writes and restarts
+```
+
+The writer runs from the data area, writes only the first 4 GiB of `userdata`, and compares the result
+with the storage before it restarts. If the device does not start afterwards, it can only be repaired
+with SP Flash Tool; see the notes in [ROADMAP.md](ROADMAP.md#flashing-notes).
+
+### Layout on the device
+
+| Part of `userdata` | Contents |
+|---|---|
+| First 4 GiB | The system, always mounted read-only |
+| The rest | The data area with the label `KTR2-DATA`, on `/run/media/steam` |
+
+The data area holds `lite/home/` (games, saves, settings) and `.ktr2/` (Wi-Fi, Bluetooth, time zone).
+`ktr2-storage` formats it at start-up if it does not have that label. So the first image flashed over
+the Steam system erases everything, and later images keep the data. The mount point keeps its old
+name because upstream's compiled programs contain it.
+
+### Trying a build without flashing
+
+To try a new session, connect the handheld by USB and to the same Wi-Fi as the computer:
 
 ```sh
 tools/device/ktr2.py install-root      # about two minutes
 tools/device/ktr2.py reboot-report
 ```
 
-Settings, saves and games in `home/` are kept. `ktr2.py rollback-root` and a reboot return to the
-previous root.
+This puts the root into the data area as trial root, and the session runs in it instead of in the
+flashed system. Kernel modules, the start script and the services still come from the flashed system.
+Settings, saves and games are kept. `ktr2.py rollback-root` and a reboot return to the previous trial
+root, or to the flashed system if there is none. The flashed system also takes over after three quick
+failures.
 
 To change packages, edit the lists in `tools/build/lite-root.sh`, build, and copy
 `out/lite-root/packages.txt` to `manifests/packages-lite.txt`. To compare with a device, export
@@ -100,9 +134,10 @@ cd tools/on-device
 
 | Command | Purpose | Changes the device |
 |---|---|---|
-| `ktr2.py install-root` | Install the built lite root over Wi-Fi, keep the current one as `rootfs.prev` | Lite root, after a reboot |
-| `ktr2.py rollback-root` | Swap the lite root with `rootfs.prev` | Lite root, after a reboot |
-| `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Lite root |
+| `ktr2.py install-root` | Install the built root over Wi-Fi as trial root, keep the current one as `rootfs.prev` | Data area, after a reboot |
+| `ktr2.py rollback-root` | Swap the trial root with `rootfs.prev`, or stop using it | Data area, after a reboot |
+| `ktr2.py flash-userdata` | Check an image on the device; with `--write`, replace the system by it | With `--write`: the whole system, at once |
+| `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Trial root, or the system if there is none |
 | `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
 | `ktr2.py deploy-boostd` | Compile `ktr2_boostd.c` on the computer and install it, with backup | Base system |
 | `ktr2.py boot-watch` | Read the console during a boot | No |
@@ -112,7 +147,8 @@ cd tools/on-device
 | `on-device/steady.sh` | Sample the frame rate in test games | Changes the RetroArch settings, then restores them |
 | `on-device/fetch-test-roms.sh` | Download homebrew for testing | ROM folders |
 | `on-device/build-init.sh` | Prepare an `init_boot_a` image file with a compiled `init` | No partition is written |
-| `build/build-lite-root.sh` | Build the lite root | Runs on the computer |
+| `build/build-lite-root.sh` | Build the root file system | Runs on the computer |
+| `build/build-image.sh` | Make the image to flash | Runs on the computer |
 | `build/compile.sh` | Compile `ktr2-boostd`, or `init` with its tests | Runs on the computer |
 | `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the computer |
 | `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |
@@ -124,7 +160,7 @@ and `deploy-base` have only been run against the simulated handheld in `tests/`.
 `on-device/` scripts have not been run since they were rearranged.
 
 ```sh
-tests/run.sh    # ktr2.py against a simulated handheld, and ktr2-settings without a display
+tests/run.sh    # ktr2.py against a simulated handheld, the writer, ktr2-storage, and ktr2-settings
 ```
 
 `ktr2.py deploy-lite` is enough after a change to `ktr2-settings`; it does not install packages.
@@ -136,14 +172,14 @@ lacks, and the random generator is seeded late without its hardware source. Both
 modules are in the `vendor_boot` partition of your own device or stock firmware:
 
 ```sh
-node tools/extract-vendor-modules.mjs vendor_boot_a.img out/modules
+node tools/extract-vendor-modules.mjs vendor_boot_a.img downloads/modules
 ```
 
 `ktr2-rcS` looks for `mmqos-mt6878.ko` in `/lib/modules/<kernel>/extra/` and then in
 `/run/media/steam/.ktr2/modules/`, and for `sec-rng.ko` in the first location only.
 It loads `mmqos` only if `/run/media/steam/.ktr2/mmqos-state` contains `new` or `ok`.
 Write `new` for the first attempt. If that boot does not finish, the module is
-skipped from then on.
+skipped from then on. A new data area starts with `new`.
 
 ## Third-party downloads
 

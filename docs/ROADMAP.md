@@ -57,8 +57,20 @@ Not tested: commercial games, sound output and suspend.
 7. [x] Slimming of the lite root. Programs for the device are now compiled in the build container.
    Possible later: Ubuntu's own RetroArch package with Qt, about 70 MB, estimated.
    - [ ] Look into the GPU memory use of ES-DE.
-8. [ ] **Next:** an image without Steam. Upstream's packing scripts have fixed paths and need parameters.
-   Flashing it erases all data, which is acceptable during development.
+8. [ ] **Next:** an image without Steam, with one root instead of two. Built on December 27, not yet
+   flashed: 1.6 GB instead of 4.3 GB for both roots, 1.5 GiB to flash,      497 packages. Checked on the
+   computer: all libraries are found, RetroArch starts, the start script runs to the end in a
+   container, and `ktr2-storage` formats and keeps data as intended. Remaining steps:
+   - [x] Run the new root as trial root on the current system: ES-DE after 20.7 s, SNES, PSP and
+     Dreamcast at 59.6 to 59.7 fps, Wi-Fi connects, `ktr2-settings` opens. This does not test the new
+     start script and storage layout.
+   - [ ] With the owner at hand, `ktr2.py flash-userdata --write`. No Windows needed, unless the device
+     does not start afterwards. The writer was tested on a loop device, and its check mode on the device;
+     it has never written the real partition. The image is already on the device. This erases all data,
+     including the `init_boot_a` of step 3, which `build-init.sh` can make again.
+   - [ ] Check start-up, Wi-Fi, sound, power-off and the USB console, then write the new `init_boot_a`.
+   The new `ktr2-rcS` and `ktr2-storage` expect a 4 GiB root. Do not install them with `deploy-base`
+   on the current Steam-based system: it would format its data area.
 9. [ ] Later: game transfer over Wi-Fi, backup of saves, 1620x1080 internally.
 
 ## Known problems

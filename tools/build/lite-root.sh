@@ -6,17 +6,22 @@ set -euo pipefail
 # Ubuntu packages come from this moment of the archive, so versions do not drift.
 # manifests/packages-lite.txt must match the result; change both together.
 SNAPSHOT=20261227T050000Z
+# The programs of this project replace the base system's: rootfs-overlay/, rootfs-lite-overlay/ and
+# the compiled ktr2-boostd. The result starts the device and contains the session.
 # Used by the session, or by the tools in tools/on-device/ (imagemagick, lz4). The ppsspp core needs
-# libopengl0, ktr2-settings needs libsdl2-ttf. Programs are compiled by compile.sh, not on the device.
+# libopengl0, ktr2-settings needs libsdl2-ttf, RetroArch needs libv4l and libxinerama1. Programs are compiled by compile.sh, not on the device.
 PACKAGES="ca-certificates curl fonts-noto-cjk imagemagick libopengl0 libretro-core-info
-    libsdl2-ttf-2.0-0 locales lz4 retroarch retroarch-assets"
+    libsdl2-ttf-2.0-0 libv4l-0t64 libxinerama1 locales lz4 retroarch-assets"
 # In the base system, but installed again for the fixes in newer versions.
 UPDATES="libdw1t64 libexpat1 libstdc++6 mount python3.12 rfkill util-linux"
 # In the base system but unused here. The kernel loads firmware from /run/ktr2/firmware.
-UNUSED="linux-firmware"
+UNUSED="linux-firmware openssh-server openssh-sftp-server weston"
 # retroarch-assets depends on 330 MB of fonts for rare scripts and links to NotoSans-Black. The
 # default font is NotoSans-SemiCondensed; without it, NotoSans-Black would take its place.
 FONTS=/usr/share/fonts/truetype/noto
+# Not needed on a handheld without a desktop. The licences in /usr/share/doc stay.
+EXCLUDE=(/usr/share/{man,info,lintian}/* /usr/share/doc/* /usr/share/fonts/opentype/noto/NotoSerifCJK-*
+    /usr/share/locale/*/LC_MESSAGES/*)
 
 R=/work/rootfs
 L=$R/opt/ktr2-lite
@@ -69,12 +74,12 @@ fi
 step 'copying the base system'
 rm -rf /work/rootfs
 cp -a --reflink=auto "$base" "$R"
-# Only for the first start of Steam: 1 GB.
+# Steam's archive (1 GB), libraries and helpers.
 rm /work/rootfs/opt/ktr2/steam-seed.tar.gz /work/rootfs/opt/ktr2/steam-seed.tar.gz.sha256 \
     /work/rootfs/ktr2-panvk-runtime-20261106.tar.gz
-# Libraries for Steam, and the only program that uses them.
-rm -r /work/rootfs/opt/ktr2/steam-deps
-rm /work/rootfs/usr/sbin/ktr2-steam-client
+rm -r /work/rootfs/opt/ktr2/steam-deps /work/rootfs/usr/bin/steamos-polkit-helpers
+rm /work/rootfs/usr/sbin/ktr2-steam-{client,seed-install,storage} /work/rootfs/usr/bin/steamos-session-select \
+    /work/rootfs/usr/bin/mangoapp /work/rootfs/etc/ktr2/{weston.ini,auto-format-steam-tail}
 
 step 'installing Ubuntu packages'
 trap unmount_root EXIT
@@ -94,17 +99,25 @@ printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d" # no services are sta
 chmod 755 "$R/usr/sbin/policy-rc.d"
 in_root() { chroot "$R" env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$@"; }
 apt=(apt-get -q -o Dir::Etc::sourcelist=/run/build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+exclude=()
+for e in "${EXCLUDE[@]}"; do exclude+=(-o "Dpkg::Options::=--path-exclude=$e"); done
 {
     in_root "${apt[@]}" update
     # shellcheck disable=SC2086
-    in_root "${apt[@]}" purge -y $UNUSED
+    in_root "${apt[@]}" purge -y --autoremove $UNUSED
     # shellcheck disable=SC2086
     in_root "${apt[@]}" -o "Dpkg::Options::=--path-exclude=$FONTS/*" \
         -o "Dpkg::Options::=--path-include=$FONTS/NotoSans-Black.ttf" \
         -o "Dpkg::Options::=--path-include=$FONTS/NotoSans-SemiCondensed.ttf" \
+        "${exclude[@]}" -o 'Dpkg::Options::=--path-include=/usr/share/doc/*/copyright' \
         install -y --no-install-recommends $PACKAGES $UPDATES
     in_root locale-gen zh_CN.UTF-8 en_US.UTF-8
 } > /out/apt.log 2>&1 || { tail -30 /out/apt.log; exit 1; }
+# The same files of the packages in the base system. Only locale-gen used i18n.
+find "$R/usr/share/doc" -type f ! -name copyright -delete
+find "$R"/usr/share/{man,info,lintian,i18n} -mindepth 1 -delete
+find "$R/usr/share/locale" -name '*.mo' -delete
+find "$R"/usr/share/{doc,locale} -mindepth 1 -type d -empty -delete
 
 step 'installing ES-DE, RetroArch and the cores'
 mkdir -p "$L/bin" "$L/cores"
@@ -124,9 +137,14 @@ chmod 755 "$L/bin/retroarch"
 chown -R 0:0 "$L"
 ln -s /opt/ktr2-lite/bin/retroarch "$R/usr/local/bin/retroarch" # comes before Ubuntu's older one in PATH
 
-step 'installing rootfs-lite-overlay'
-cd /repo/rootfs-lite-overlay
-find . -type f | while read -r f; do
+python3 -m zipfile -e /downloads/PPSSPP.zip "$R/usr/share/ktr2-lite/"
+chown -R 0:0 "$R/usr/share/ktr2-lite"
+
+step 'installing the overlays'
+install -m 755 /repo/out/bin/ktr2-boostd "$R/usr/sbin/ktr2-boostd"
+for overlay in rootfs-overlay rootfs-lite-overlay; do
+cd "/repo/$overlay"
+find . -type f ! -path ./etc/ktr2-local-login | while read -r f; do # that file disables the USB console
     mode=644
     case "$(head -n1 "$f")" in
         '#!'*python3) mode=755; python3 -c 'import ast, sys; ast.parse(sys.stdin.read())' < "$f" ;;
@@ -134,13 +152,23 @@ find . -type f | while read -r f; do
     esac
     install -D -o 0 -g 0 -m "$mode" "$f" "$R/$f"
 done
+done
 cd /
-ln -sfn /run/ktr2/localtime "$R/etc/localtime" # maintained by ktr2-timezone in the base system
+# Factory modules from the owner's device, see docs/DEVELOPMENT.md.
+for m in mmqos-mt6878 sec-rng; do
+    if [ -f "/downloads/modules/$m.ko" ]; then
+        install -m 644 "/downloads/modules/$m.ko" "$R"/usr/lib/modules/*/extra/
+    else
+        echo "WARNING: downloads/modules/$m.ko is missing; the device will start more slowly"
+    fi
+done
+ln -sfn /run/ktr2/localtime "$R/etc/localtime" # maintained by ktr2-timezone
 ln -sfn /run/ktr2/timezone "$R/etc/timezone"
 
 # Font caches record the times of the font directories, so set those first. Otherwise the caches
 # would be invalid on the device and the fonts would be scanned again at start-up.
 mtime=$(sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6 UTC/' <<< "$SNAPSHOT")
+[ -z "$(grep -rIl 'ktr2-steam-storage\|steam-seed' "$R/etc" "$R/usr/sbin" 2>/dev/null)" ] || { echo 'a file still refers to Steam storage'; exit 1; }
 find /work/rootfs -xdev -newermt "$mtime" -exec touch -h -d "$mtime" {} +
 in_root fc-cache -f -s
 stale_fonts() { in_root fc-cache -s -v | grep ': caching' || true; }
@@ -154,10 +182,12 @@ in_root fc-match | grep -q '^NotoSans-SemiCondensed' || fail 'the default font h
 broken=$(find "$R/usr/share/libretro" -xtype l)
 [ -z "$broken" ] || fail "broken links: $broken"
 [ -z "$(in_root dpkg --audit)" ] || fail 'dpkg --audit'
-in_root env LD_LIBRARY_PATH=/opt/ktr2/panvk/lib sh -c '
-    for f in /opt/ktr2-lite/es-de/usr/bin/es-de /opt/ktr2-lite/bin/retroarch /opt/ktr2-lite/cores/*.so; do
-        ldd "$f" | sed -n "s|.*not found.*|$f: &|p"
-    done' > /tmp/missing
+in_root env LD_LIBRARY_PATH=/opt/ktr2/panvk/lib:/opt/ktr2/gamescope-runtime/lib/aarch64-linux-gnu bash -c '
+    for f in /opt/ktr2-lite/es-de/usr/bin/es-de /opt/ktr2-lite/bin/retroarch /opt/ktr2-lite/cores/*.so \
+            /opt/ktr2/panvk/lib/*.so /usr/bin/* /usr/sbin/* /usr/libexec/* /usr/libexec/bluetooth/* \
+            /usr/lib/polkit-1/polkitd /usr/lib/aarch64-linux-gnu/*.so.* /usr/lib/aarch64-linux-gnu/{dri,gstreamer-1.0,pipewire-0.3,spa-0.2/*,NetworkManager/*}/*.so; do
+        [ -f "$f" ] && ldd "$f" 2>/dev/null | sed -n "s|.*not found.*|$f: &|p"
+    done; true' > /tmp/missing
 [ -z "$(stale_fonts)" ] || fail "font caches are not valid: $(stale_fonts)"
 [ ! -s /tmp/missing ] || { cat /tmp/missing; fail 'missing libraries'; }
 in_root /usr/local/bin/retroarch --version > /tmp/version 2>&1 || fail 'retroarch does not start'
@@ -174,19 +204,15 @@ if [ -f /compare.txt ]; then
 fi
 
 step 'writing the archives'
-rm -rf /work/home
-mkdir -p /work/home/.config/retroarch/system
-python3 -m zipfile -e /downloads/PPSSPP.zip /work/home/.config/retroarch/system/
 pack() { # output, tar arguments...
     local out=$1; shift
     tar --format=posix --pax-option=delete=atime,delete=ctime --numeric-owner --sort=name --clamp-mtime --mtime="$mtime" -cf - "$@" | pigz -n > "/out/$out.part"
     mv "/out/$out.part" "/out/$out"
 }
 pack lite-rootfs.tar.gz --xattrs --xattrs-include='*' -C /work rootfs
-pack lite-home.tar.gz --owner=1000 --group=1000 -C /work home
 install -m 755 /repo/device/lite-mount.sh /out/lite-mount.sh
 cd /out
-sha256sum lite-rootfs.tar.gz lite-home.tar.gz lite-mount.sh | tee SHA256SUMS
-du -h lite-rootfs.tar.gz lite-home.tar.gz
+sha256sum lite-rootfs.tar.gz lite-mount.sh | tee SHA256SUMS
+du -h lite-rootfs.tar.gz; du -sh /work/rootfs
 [ "$failed" = 0 ] || { echo 'The archives were written, but a check FAILED.'; exit 1; }
 step 'done'

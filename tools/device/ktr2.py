@@ -195,6 +195,9 @@ def run_script(script, uploads=(), variables=None, out_dir=None, timeout=60, por
 
 DEPLOY_LITE = r'''set -e
 L=/run/media/steam/lite; R=$L/rootfs; T=$(mktemp -d /run/ktr2/lite.XXXX)
+if [ ! -d $R ]; then # no trial root: change the system itself
+  R=; trap "sync; mount -o remount,ro /" EXIT; mount -o remount,rw /
+fi
 echo __ARCHIVE__ | base64 -d | tar -xzf - -C $T
 cd $T
 find . -type f > /run/ktr2/lite.files
@@ -204,7 +207,7 @@ while read f; do
     '#!'*python3) python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' $f; m=755 ;;
     '#!'*) /bin/busybox sh -n $f; m=755 ;;
   esac
-  case $f in ./lite-mount.sh) d=$L/lite-mount.sh ;; *) d=$R/$f ;; esac
+  case $f in ./lite-mount.sh) d=$L/lite-mount.sh; mkdir -p $L ;; *) d=$R/$f ;; esac
   mkdir -p $(dirname $d); cp $f $d.new; chown 0:0 $d.new; chmod $m $d.new; mv -f $d.new $d; echo "$m $f"
 done < /run/ktr2/lite.files
 cd /; rm -r $T /run/ktr2/lite.files
@@ -290,17 +293,29 @@ def serve(folder, names, device_ip):
             server.shutdown()
 
 
-def install_root(folder, port=None):
-    folder = Path(folder)
-    names = ('lite-rootfs.tar.gz', 'lite-home.tar.gz', 'lite-mount.sh')
-    sums = (folder / 'SHA256SUMS').read_text().strip()
-    if sorted(line.split()[-1] for line in sums.splitlines()) != sorted(names):
-        raise ConsoleError(f'unexpected contents in {folder}/SHA256SUMS', 2)
+def device_address(port=None):
     output, _ = execute('ip -4 -o addr show wlan0', 20, port)
     match = re.search(r'inet ([\d.]+)/', output)
     if not match:
         raise ConsoleError('the handheld has no Wi-Fi connection', 3)
-    with serve(folder, names, match[1]) as url:
+    return match[1]
+
+
+def flash_userdata(image, mode, port=None):
+    image = Path(image).resolve()
+    digest = (image.parent / 'SHA256SUMS').read_text().split()[0]
+    with serve(image.parent, (image.name,), device_address(port)) as url:
+        return run_script(ON_DEVICE / 'flash-userdata.sh', [ON_DEVICE / 'flash-userdata.py'],
+                          {'URL': url, 'SUM': digest, 'MODE': mode}, timeout=1800, port=port)
+
+
+def install_root(folder, port=None):
+    folder = Path(folder)
+    names = ('lite-rootfs.tar.gz', 'lite-mount.sh')
+    sums = (folder / 'SHA256SUMS').read_text().strip()
+    if sorted(line.split()[-1] for line in sums.splitlines()) != sorted(names):
+        raise ConsoleError(f'unexpected contents in {folder}/SHA256SUMS', 2)
+    with serve(folder, names, device_address(port)) as url:
         return run_script(ON_DEVICE / 'install-root.sh', variables={'MODE': 'install', 'URL': url, 'SUMS': sums},
                           timeout=3600, port=port)
 
@@ -367,14 +382,18 @@ def main(arguments=None):
                    help='shell variable for the script; repeatable')
     c.add_argument('--out', metavar='DIR', help='save the files that the script returns here')
     c.add_argument('--timeout', type=float, default=60)
-    add('deploy-lite', 'install rootfs-lite-overlay/ and device/lite-mount.sh')
+    add('deploy-lite', 'install rootfs-lite-overlay/ into the trial root, or into the system if there is none')
     c = add('deploy-base', 'install files from rootfs-overlay/ into the base system, with backup')
     c.add_argument('name', help='name of the backup; an existing backup is not overwritten')
     c.add_argument('files', nargs='+', help='for example etc/init.d/ktr2-rcS')
     add('deploy-boostd', 'compile ktr2_boostd.c in the build container and install it, with backup')
-    c = add('install-root', 'install a built lite root over Wi-Fi and keep the current one; used after a reboot')
+    c = add('install-root', 'install a built root over Wi-Fi as trial root for the session and keep the current one; used after a reboot')
     c.add_argument('folder', nargs='?', default=REPO / 'out/lite-root', help='default: out/lite-root')
-    add('rollback-root', 'swap the lite root with the previous one; used after a reboot')
+    add('rollback-root', 'swap the trial root with the previous one, or stop using it; used after a reboot')
+    c = add('flash-userdata', 'replace the installed system by an image, from the running trial root; '
+                              'without --write it only checks')
+    c.add_argument('image', nargs='?', default=REPO / 'out/image/userdata.simg', help='default: out/image/userdata.simg')
+    c.add_argument('--write', action='store_true', help='ERASE the installed system, write and restart')
     c = add('boot-watch', 'read the console during a boot until the login appears')
     c.add_argument('--timeout', type=float, default=110)
     add('reboot-report', 'reboot as the ES-DE menu does, then print the boot timeline')
@@ -396,6 +415,8 @@ def main(arguments=None):
                                    timeout=50, port=a.port))
         if a.action == 'install-root':
             return show(install_root(a.folder, a.port))
+        if a.action == 'flash-userdata':
+            return show(flash_userdata(a.image, 'write' if a.write else 'check', a.port))
         if a.action == 'rollback-root':
             return show(run_script(ON_DEVICE / 'install-root.sh', variables={'MODE': 'rollback'}, port=a.port))
         find = (lambda: a.port if os.path.exists(a.port) else None) if a.port else find_port

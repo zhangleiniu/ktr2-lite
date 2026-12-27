@@ -14,6 +14,7 @@ export SDL_GAMECONTROLLER_IGNORE_DEVICES=0x045e/0x028e
 RA="$HOME/.config/retroarch"; ES="$HOME/ES-DE"
 $BB mkdir -p "$RA/autoconfig/sdl2" "$RA/system" "$RA/saves" "$RA/states" "$ES/settings" "$ES/custom_systems" "$HOME/ROMs"
 [ -e "$RA/cores" ] || $BB ln -s /opt/ktr2-lite/cores "$RA/cores"
+[ -e "$RA/system/PPSSPP" ] || $BB ln -sfn /usr/share/ktr2-lite/PPSSPP "$RA/system/PPSSPP"
 [ -f "$RA/retroarch.cfg" ] || $BB cp /etc/ktr2-lite/retroarch.cfg "$RA/retroarch.cfg"
 $BB cp /etc/ktr2-lite/kt-controller.cfg "$RA/autoconfig/sdl2/KT Controller.cfg"
 [ -f "$ES/settings/es_settings.xml" ] || $BB sed "s|@HOME@|$HOME|g" /etc/ktr2-lite/es_settings.xml > "$ES/settings/es_settings.xml"

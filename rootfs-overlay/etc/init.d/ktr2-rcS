@@ -19,7 +19,7 @@ else
     $BB mount -o remount,size=1024m /dev/shm 2>/dev/null || true
 fi
 $BB mount --bind /run/log /var/log || exit 1
-# Bring up loopback (127.0.0.1) so Steam WebUI transport and local IPC work.
+# Bring up loopback (127.0.0.1) for local IPC.
 ip link set lo up 2>/dev/null || true
 [ -d /var/lib/dhcp ] && $BB mount --bind /run/ktr2/dhcp /var/lib/dhcp || true
 [ -d /var/tmp ] && $BB mount --bind /tmp /var/tmp || true
@@ -99,7 +99,7 @@ $BB mdev -s
 # Keep reviewed UID/GID device permissions stable after the coldplug grant below;
 # a periodic mdev rescan would reset them to the generic 0600 rule.
 
-# Configure compressed ZRAM swap (3 GiB) for 6 GB RAM headroom (Steam CEF + gamescope + PanVK).
+# Configure compressed ZRAM swap (3 GiB) for 6 GB RAM headroom.
 setup_zram_swap() {
     [ -d /sys/block/zram0 ] || return 1
     [ -b /dev/zram0 ] || $BB mdev -s >/dev/null 2>&1 || true
@@ -154,7 +154,7 @@ fi
 
 # Start the userspace MT6375 fuel gauge daemon so /sys/class/power_supply/battery/capacity
 # reports real SOC (using factory DT OCV tables + hardware coulomb counter + PMIC RTC)
-# before UPower and Steam read battery status.
+# before UPower reads battery status.
 if [ -x /usr/sbin/ktr2-battery-daemon ] && [ -e /sys/class/power_supply/battery/uisoc ]; then
     /usr/sbin/ktr2-battery-daemon > "$status_dir/battery-daemon.log" 2>&1 &
 fi
@@ -176,14 +176,19 @@ mark zram-done
 load_background_modules &
 
 mark storage-begin
-# Mount the reviewed writable Steam tail (and auto-format on first boot if opted in).
-if [ -x /usr/sbin/ktr2-steam-storage ]; then
-    /usr/sbin/ktr2-steam-storage >> "$status_dir/steam-storage.log" 2>&1 || true
-fi
+# Mount the writable data area behind the root file system; the first boot formats it.
+/usr/sbin/ktr2-storage >> "$status_dir/storage.log" 2>&1 || true
+storage_mounted() { $BB grep -q '^state=mounted ' "$status_dir/storage.status" 2>/dev/null; }
+# Without it the session still starts, with a home that is lost at power-off.
+storage_mounted || {
+    $BB mkdir -p /run/media/steam/lite/home
+    $BB chmod 0755 /run/media /run/media/steam /run/media/steam/lite /run/media/steam/lite/home
+    $BB chown 1000:1000 /run/media/steam/lite/home
+}
 
 # Powering off with USB attached makes the bootloader start again in MediaTek
 # power-off charging mode (8 or 9), where conninfra never powers up and Wi-Fi is
-# dead. A normal reboot clears it. The marker on the Steam tail limits this to
+# dead. A normal reboot clears it. The marker in the data area limits this to
 # one attempt; without writable storage nothing is done.
 leave_charging_boot_mode() {
     marker=/run/media/steam/.ktr2/charging-mode-reboot
@@ -192,7 +197,7 @@ leave_charging_boot_mode() {
         8|9) ;;
         *) $BB rm -f "$marker" 2>/dev/null; status boot-mode "mode=${boot_mode:-unknown}"; return 0 ;;
     esac
-    $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null || return 0
+    storage_mounted || return 0
     if [ -e "$marker" ]; then
         status boot-mode "mode=$boot_mode reboot=already-tried"
         return 0
@@ -227,10 +232,10 @@ load_mmqos() {
 }
 load_mmqos
 
-# Wire persistent NetworkManager connections and BlueZ pairings under the writable
-# Steam tail (falling back to volatile tmpfs if the tail is not mounted) so Wi-Fi
+# Wire persistent NetworkManager connections and BlueZ pairings in the writable
+# data area (falling back to volatile tmpfs if it is not mounted) so Wi-Fi
 # credentials and Bluetooth pairings survive reboots even while / stays read-only.
-if $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null && [ -d /run/media/steam/.ktr2 ]; then
+if storage_mounted && [ -d /run/media/steam/.ktr2 ]; then
     $BB mkdir -p /run/media/steam/.ktr2/NetworkManager/system-connections /run/media/steam/.ktr2/bluetooth || true
     $BB chmod 0700 /run/media/steam/.ktr2/NetworkManager/system-connections /run/media/steam/.ktr2/bluetooth || true
     $BB ln -sfn /run/media/steam/.ktr2/NetworkManager/system-connections /run/ktr2/nm-connections || true
@@ -251,7 +256,7 @@ if [ -d /etc/netplan ] && $BB mkdir -p "$netplan_store" && $BB chmod 0700 "$netp
     $BB mount -o bind "$netplan_store" /etc/netplan >> "$status_dir/wifi.log" 2>&1 || true
 fi
 
-# Restore the time zone chosen in Steam and follow later changes.
+# Restore the saved time zone and follow later changes.
 if [ -x /usr/sbin/ktr2-timezone ]; then
     /usr/sbin/ktr2-timezone --boot > "$status_dir/timezone.log" 2>&1 || true
     /usr/sbin/ktr2-timezone --watch >> "$status_dir/timezone.log" 2>&1 </dev/null &
@@ -294,7 +299,7 @@ if [ -r /proc/interrupts ]; then
     done
 fi
 
-# Start system D-Bus, Polkit, and UPower so Steam GamepadUI has real battery and Wi-Fi UI.
+# Start system D-Bus, Polkit, and UPower for battery and Wi-Fi.
 if command -v dbus-daemon >/dev/null 2>&1; then
     $BB rm -f /run/dbus/pid /run/dbus/system_bus_socket 2>/dev/null || true
     dbus-daemon --system --fork >> "$status_dir/dbus.log" 2>&1 || true
@@ -320,8 +325,8 @@ if command -v dbus-daemon >/dev/null 2>&1; then
             mark "upower-skipped capacity=${up_cap:-absent}"
         ) &
     fi
-    # Steam only sends PowerOff/Reboot to logind when this directory exists;
-    # otherwise it calls ConsoleKit, which this port does not provide.
+    # Programs only look for logind when this directory exists; ktr2-steamos-manager
+    # provides its PowerOff, Reboot and Suspend, which ES-DE uses.
     $BB mkdir -p /run/systemd/seats && $BB chmod 0755 /run/systemd /run/systemd/seats
     if [ -x /usr/sbin/ktr2-steamos-manager ]; then
         /usr/sbin/ktr2-steamos-manager --system > "$status_dir/steamos-system.log" 2>&1 &
@@ -329,9 +334,9 @@ if command -v dbus-daemon >/dev/null 2>&1; then
 fi
 
 # On 6 GB units (MemTotal < 7 GiB), also provision a 4 GiB swapfile inside the
-# root-owned .ktr2 directory on the Steam tail so Steam + games never OOM.
+# root-owned .ktr2 directory in the data area.
 setup_tail_swapfile() {
-    $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null || return 0
+    storage_mounted || return 0
     mem_kb="$($BB awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)"
     [ "${mem_kb:-0}" -gt 0 ] && [ "$mem_kb" -lt 7340032 ] || return 0
     swapfile=/run/media/steam/.ktr2/swapfile
@@ -486,44 +491,6 @@ connector_sysfs_usable() {
     [ "$($BB cat "$connector_status" 2>/dev/null)" = connected ] || return 1
     [ "$($BB cat "$connector_enabled" 2>/dev/null)" = enabled ]
 }
-weston_output_ready() {
-    weston_log="$1"
-    # DSI connector sysfs attributes are not consistently populated by the
-    # vendor DRM bridge. Prefer the kernel state when it is available, then
-    # accept Weston's own output-enable record as the userspace modeset proof.
-    display_is_enabled && return 0
-    [ -r "$weston_log" ] || return 1
-    # Process startup or DRM-device discovery alone is not a modeset. Weston
-    # must record an enabled output/head; a Wayland socket only proves that a
-    # compositor endpoint exists and is not evidence of physical scanout.
-    $BB grep -Eiq "(output|head)[^[:cntrl:]]*enabled" "$weston_log" && return 0
-    if $BB grep -Eiq "(fatal|failed to create.*(output|backend)|no outputs|backend.*failed)" "$weston_log"; then
-        return 1
-    fi
-    return 1
-}
-weston_log_uses_software_renderer() {
-    log="$1"
-    [ -r "$log" ] || return 1
-    # Ubuntu Mesa cannot use the Android Bionic Mali library directly. Treat a
-    # software GL renderer as a failed hardware-display attempt so the direct
-    # KMS path below takes ownership of the panel instead of hiding the real
-    # acceleration failure behind a live Weston process.
-    $BB grep -Eiq "(llvmpipe|softpipe|lavapipe|swiftshader|software rasterizer|swrast)" "$log"
-}
-display_wait_enabled() {
-    weston_log="${1:-}"
-    ticks=0
-    while [ "$ticks" -lt 15 ]; do
-        weston_output_ready "$weston_log" && return 0
-        if [ -n "${weston_pid:-}" ] && ! $BB kill -0 "$weston_pid" 2>/dev/null; then
-            return 1
-        fi
-        $BB sleep 1
-        ticks=$((ticks + 1))
-    done
-    weston_output_ready "$weston_log"
-}
 refresh_drm_card() {
     drm_card=""
     for card in /dev/dri/card*; do
@@ -553,58 +520,8 @@ wait_for_drm_connector() {
     done
     return 1
 }
-stop_weston() {
-    [ -n "${weston_pid:-}" ] || return 0
-    $BB kill "$weston_pid" 2>/dev/null || true
-    stop_ticks=0
-    while $BB kill -0 "$weston_pid" 2>/dev/null; do
-        if [ "$stop_ticks" -ge 5 ]; then
-            $BB printf 'weston_stop=timeout pid=%s\n' "$weston_pid" >> "$status_dir/display.log"
-            return 1
-        fi
-        $BB sleep 1
-        stop_ticks=$((stop_ticks + 1))
-    done
-    wait "$weston_pid" 2>/dev/null || true
-    weston_pid=""
-}
-start_weston() {
-    weston_log="$1"
-    weston_renderer="$2"
-    # A restarted compositor must never inherit a stale Wayland endpoint from
-    # the failed renderer attempt; only sockets created by this process count.
-    $BB rm -f /run/user/0/wayland-* /run/user/0/wayland-*.lock 2>/dev/null || true
-    # The kernel has no VT and this device currently exposes evdev input before
-    # seat metadata is available. Force libseat's builtin backend to avoid the
-    # VT-bound seat path, then let Weston own DRM for the desktop session.
-    export SEATD_VTBOUND=0
-    export LIBSEAT_BACKEND=builtin
-    if [ "$weston_renderer" = default ]; then
-        weston --backend=drm-backend.so --renderer=pixman \
-            --continue-without-input --config=/etc/ktr2/weston.ini \
-            --log="$weston_log" > "${weston_log}.stdout" 2>&1 &
-    else
-        weston --backend=drm-backend.so --renderer="$weston_renderer" \
-            --continue-without-input --config=/etc/ktr2/weston.ini \
-            --log="$weston_log" > "${weston_log}.stdout" 2>&1 &
-    fi
-    weston_pid=$!
-    # Pin Weston's DRM/pixman compositor to dedicated Cortex-A78 core 7 at high
-    # priority so touch input (synaptics_dsx) and VBlank commits are never preempted
-    # by Steam/Chromium threads on cores 4-6.
-    if command -v taskset >/dev/null 2>&1; then
-        taskset -pc 7 "$weston_pid" >/dev/null 2>&1 || true
-    fi
-    if command -v chrt >/dev/null 2>&1; then
-        chrt -r -p 12 "$weston_pid" >/dev/null 2>&1 || $BB renice -10 -p "$weston_pid" >/dev/null 2>&1 || true
-    else
-        $BB renice -10 -p "$weston_pid" >/dev/null 2>&1 || true
-    fi
-}
-
 # Start DRM userspace only after the kernel has exposed a DRM card. Verify the
-# connector's enabled state, not merely that the Weston process exists. The
-# MML platform provider is loaded by early userspace before this path.
+# connector's enabled state. The MML platform provider is loaded by early userspace before this path.
 scanout_pid=""
 start_direct_scanout() {
     [ -x /usr/sbin/ktr2-drm-scanout ] || return 1
@@ -646,106 +563,18 @@ else
 fi
 status gpu "$gpu_state"
 set_panel_backlight before-userspace || true
-direct_kms_boot=0
-if [ -n "$drm_card" ] && [ -n "$connector_name" ] &&
-        [ -x /usr/sbin/ktr2-kms-handoff ] && [ -x /usr/bin/gamescope ] &&
-        $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null &&
-        [ -f /run/media/steam/.ktr2/seed-installed ] &&
-        [ ! -f /run/ktr2/force-weston ]; then
-    # Normal booted Q10 with Steam seed ready: skip Weston completely so Gamescope
-    # owns /dev/dri/card0 directly via zero-copy PanVK DMA-BUF PRIME scanout.
-    direct_kms_boot=1
+if [ -n "$drm_card" ] && [ -n "$connector_name" ]; then
+    # Gamescope owns /dev/dri/card0 through ktr2-kms-handoff.
     set_panel_backlight after-direct-kms || true
     status display "drm=present direct-kms=gamescope renderer=panvk-prime modeset=enabled connector=$connector_name backlight=80-percent"
-elif [ -n "$drm_card" ] && [ -x /usr/bin/weston ] && [ -n "$connector_name" ]; then
-    $BB mkdir -p /run/user/0
-    $BB chmod 0700 /run/user/0
-    export XDG_RUNTIME_DIR=/run/user/0
-    : > /run/ktr2/weston-attempts.log
-    $BB printf 'attempt=default\n' >> /run/ktr2/weston-attempts.log
-    start_weston /run/ktr2/weston.log default
-    renderer=pixman
-    display_userspace_ready=0
-    # Validate the log that belongs to the process just started. A successful
-    # default Weston must never be judged by the stale pixman log.
-    if display_wait_enabled /run/ktr2/weston.log &&
-            $BB kill -0 "$weston_pid" 2>/dev/null &&
-            ! weston_log_uses_software_renderer /run/ktr2/weston.log; then
-        display_userspace_ready=1
-        $BB printf 'default=ready renderer=pixman\n' >> /run/ktr2/weston-attempts.log
-    else
-        $BB printf 'default=failed enabled=%s software=%s\n' \
-            "$($BB cat "$connector_enabled" 2>/dev/null || echo absent)" \
-            "$(weston_log_uses_software_renderer /run/ktr2/weston.log && echo 1 || echo 0)" \
-            >> /run/ktr2/weston-attempts.log
-        if stop_weston; then
-            $BB printf 'attempt=pixman\n' >> /run/ktr2/weston-attempts.log
-            start_weston /run/ktr2/weston-pixman.log pixman
-            renderer=pixman
-            if display_wait_enabled /run/ktr2/weston-pixman.log && $BB kill -0 "$weston_pid" 2>/dev/null; then
-                if weston_log_uses_software_renderer /run/ktr2/weston-pixman.log; then
-                    $BB printf 'pixman=software; falling back to direct-kms\n' >> /run/ktr2/weston-attempts.log
-                else
-                    display_userspace_ready=1
-                    $BB printf 'pixman=ready renderer=pixman\n' >> /run/ktr2/weston-attempts.log
-                fi
-            else
-                $BB printf 'pixman=failed\n' >> /run/ktr2/weston-attempts.log
-            fi
-        else
-            $BB printf 'pixman=blocked reason=previous-weston-running\n' >> /run/ktr2/weston-attempts.log
-        fi
-    fi
-    if [ "$display_userspace_ready" -eq 1 ]; then
-        set_panel_backlight after-weston || true
-        status display "drm=present weston=running renderer=$renderer modeset=enabled connector=$connector_name backlight=80-percent"
-        if [ -x /usr/bin/weston-terminal ]; then
-            # Wait for the compositor socket and pass its actual name. This
-            # avoids the common failure where Weston is alive but the client
-            # starts before wayland-0 exists or guesses a stale display name.
-            wayland_display=""
-            for ui_attempt in 1 2 3 4 5 6 7 8 9 10; do
-                for wayland_socket in /run/user/0/wayland-*; do
-                    [ -S "$wayland_socket" ] || continue
-                    wayland_display="${wayland_socket##*/}"
-                    break
-                done
-                [ -n "$wayland_display" ] && break
-                $BB sleep 1
-            done
-            if [ -n "$wayland_display" ]; then
-                WAYLAND_DISPLAY="$wayland_display" weston-terminal --fullscreen \
-                    > /run/ktr2/weston-terminal.log 2>&1 &
-                weston_ui_pid=$!
-                $BB sleep 1
-                if $BB kill -0 "$weston_ui_pid" 2>/dev/null; then
-                    $BB printf 'ui=weston-terminal started=1 display=%s pid=%s\n' \
-                        "$wayland_display" "$weston_ui_pid" >> "$status_dir/display.log"
-                else
-                    $BB printf 'ui=weston-terminal started=0 display=%s exited=1\n' \
-                        "$wayland_display" >> "$status_dir/display.log"
-                fi
-            else
-                $BB printf 'ui=weston-terminal started=0 wayland-socket=missing\n' \
-                    >> "$status_dir/display.log"
-            fi
-        else
-            $BB printf 'ui=weston-terminal started=0 missing=1\n' >> "$status_dir/display.log"
-        fi
-    elif stop_weston && start_direct_scanout; then
-        status display "drm=present direct-kms=running renderer=direct modeset=enabled connector=$connector_name weston=failed"
-    else
-        stop_weston
-        status display "drm=present weston=failed direct-kms=failed modeset=$(display_is_enabled && echo enabled || echo disabled) log=/run/ktr2/weston-pixman.log"
-    fi
 elif [ -n "$drm_card" ]; then
     if start_direct_scanout; then
-        status display "drm=present direct-kms=running renderer=direct modeset=enabled connector=$connector_name weston=missing"
+        status display "drm=present direct-kms=running renderer=direct modeset=enabled connector=${connector_name:-absent}"
     else
-        status display "drm=present weston=missing direct-kms=failed modeset=$(display_is_enabled && echo enabled || echo disabled)"
+        status display "drm=present direct-kms=failed modeset=$(display_is_enabled && echo enabled || echo disabled)"
     fi
 else
-    status display "drm=absent weston=not-started direct-kms=not-started modeset=not-attempted"
+    status display "drm=absent direct-kms=not-started modeset=not-attempted"
 fi
 
 # USB console checks and Wi-Fi run in the background so they never delay the UI.
@@ -1210,7 +1039,7 @@ mark wifi-done
 bring_up_usb_and_wifi &
 
 # Bring up MT6637 Bluetooth via /dev/stpbt <-> hci_uart (N_HCI H4) bridge and BlueZ
-# so Steam Settings -> Bluetooth and PipeWire Bluetooth audio (A2DP/HFP) work cleanly.
+# for controllers and PipeWire Bluetooth audio (A2DP/HFP).
 if [ -x /usr/sbin/ktr2-bt-bridge ] && [ -x /usr/libexec/bluetooth/bluetoothd ] && [ -S /run/dbus/system_bus_socket ]; then
     (
         bt_ticks=0
@@ -1332,7 +1161,7 @@ for event in /dev/input/event*; do
             $BB ln -s "$event_name" /dev/input/touchscreen 2>/dev/null || true
             input_touch="$event_name:$name" ;;
         *KT\ Controller*|*controller*|*Controller*|*joystick*|*Joystick*|*gamepad*|*Gamepad*)
-            $BB rm -f /dev/input/controlle
+            $BB rm -f /dev/input/controller
             $BB ln -s "$event_name" /dev/input/controller 2>/dev/null || true
             input_controller="$event_name:$name" ;;
         *gpio-keys*|*pmic-keys*|*keypad*|*Keyboard*|*keyboard*|*key*|*Key*)
@@ -1430,8 +1259,7 @@ if [ -x /usr/sbin/ktr2-hotplugd ]; then
 fi
 
 # Start ktr2-inputd AFTER mdev coldplug and grant_game_session_devices so no late
-# mdev -s resets KTR2 Hotkey Pad (/dev/input/eventN) back to 0600 root:root, and
-# wait briefly so the virtual hotkey pad exists before Steam scans input devices.
+# mdev -s resets KTR2 Hotkey Pad (/dev/input/eventN) back to 0600 root:root.
 if [ -x /usr/sbin/ktr2-inputd ]; then
     (
         while true; do
@@ -1442,8 +1270,6 @@ if [ -x /usr/sbin/ktr2-inputd ]; then
     ) &
     inputd_pid=$!
     $BB printf 'inputd watchdog started=1 pid=%s\n' "$inputd_pid" >> "$status_dir/input-seat.log"
-    # Only Steam needs the virtual hotkey pad at startup.
-    [ -e /run/media/steam/.ktr2/session-lite ] || $BB sleep 0.4
 fi
 
 $BB echo 'ktr2-rootfs: standalone Linux userspace reached; DRM/Wi-Fi/audio/input/power probes completed' > /dev/kmsg
@@ -1466,107 +1292,51 @@ $BB touch /run/ktr2-rootfs-ready || exit 1
         fi
     done
 ) &
-# Large seed extraction must not delay the recovery display or USB console.
-# The installer independently validates the actual storage mount.
-if [ -x /usr/sbin/ktr2-steam-seed-install ] &&
-        $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null; then
-    /usr/sbin/ktr2-steam-seed-install > "$status_dir/steam-seed.log" 2>&1 &
-fi
-
 # The system stayed up with a picture: allow the interconnect driver next time.
 (
     $BB sleep 30
     [ -c /dev/dri/card0 ] && [ "$($BB cat "$mmqos_state" 2>/dev/null)" = trying ] && echo ok > "$mmqos_state"
 ) &
 
-# The lite session (ES-DE + RetroArch) lives in its own root on the Steam tail
-# and is selected by the marker file .ktr2/session-lite. After three quick
-# failures the Steam session is used until the next boot.
+# The session is part of this root. For development, "ktr2.py install-root" can put a newer
+# root into the data area; it is used instead, until it fails quickly three times in one boot.
 lite_dir=/run/media/steam/lite
-lite_fails=0
-run_direct_session() {
-    if [ -e /run/media/steam/.ktr2/session-lite ] && [ "$lite_fails" -lt 3 ] &&
-            [ -x "$lite_dir/rootfs/usr/sbin/ktr2-lite-client" ] && $BB sh "$lite_dir/lite-mount.sh"; then
-        lite_t0="$($BB date +%s)"
+trial_fails=0
+run_session() {
+    if [ "$trial_fails" -lt 3 ] && [ -x "$lite_dir/rootfs/usr/sbin/ktr2-lite-client" ] &&
+            $BB sh "$lite_dir/lite-mount.sh"; then
+        trial=1
         $BB chroot "$lite_dir/rootfs" /usr/sbin/ktr2-game-session --run-direct
-        lite_rc=$?
-        if [ $(($($BB date +%s) - lite_t0)) -lt 8 ]; then lite_fails=$((lite_fails + 1)); else lite_fails=0; fi
-        # Keep the caller's own fast-failure counter for the Steam session.
-        [ "$lite_fails" -ge 3 ] && direct_fast_fails=-1
-        return "$lite_rc"
+    else
+        trial=0
+        /usr/sbin/ktr2-game-session --run-direct
     fi
-    /usr/sbin/ktr2-game-session --run-direct
 }
 
-# Start and supervise the non-root Steam Game Mode session after the verified seed
-# marker appears. Uses direct /dev/dri/card0 KMS (zero-copy PanVK DMA-BUF PRIME,
-# bypassing Weston) when ktr2-kms-handoff is installed, automatically falling back
-# to Weston nested mode if direct KMS fails repeatedly (touch /run/ktr2/no-respawn to stop).
+# Start and supervise the session as UID 1000 (touch /run/ktr2/no-respawn to stop).
 (
-    ticks=0
-    while [ "$ticks" -lt 300 ]; do
-        if $BB grep -q '^state=mounted ' "$status_dir/steam-storage.status" 2>/dev/null &&
-                [ -f /run/media/steam/.ktr2/seed-installed ]; then
-            if [ -n "${weston_ui_pid:-}" ] && $BB kill -0 "$weston_ui_pid" 2>/dev/null; then
-                $BB kill "$weston_ui_pid" 2>/dev/null || true
-            fi
-            use_direct=0
-            if [ -x /usr/sbin/ktr2-kms-handoff ] && [ -c /dev/dri/card0 ] && [ ! -f /run/ktr2/force-weston ]; then
-                use_direct=1
-                # If Weston was started during first-boot seed extraction, stop it cleanly
-                # so /dev/dri/card0 DRM master is free for Gamescope direct KMS.
-                if [ -n "${weston_pid:-}" ] && $BB kill -0 "$weston_pid" 2>/dev/null; then
-                    stop_weston || $BB pkill -KILL weston 2>/dev/null || true
-                else
-                    $BB pkill -TERM weston 2>/dev/null || true
-                    $BB sleep 0.5
-                fi
-                set_panel_backlight after-direct-kms || true
-            fi
-            gs_restarts=0
-            direct_fast_fails=0
-            while [ ! -f /run/ktr2/no-respawn ]; do
-                grant_game_session_devices || true
-                if [ "$use_direct" -eq 1 ]; then
-                    $BB printf 'game-session=running mode=direct restarts=%s\n' "$gs_restarts" > "$status_dir/game-session.status"
-                    t0="$($BB date +%s 2>/dev/null || echo 0)"
-                    mark session-start
-                    run_direct_session > "$status_dir/game-session.log" 2>&1
-                    gs_rc=$?
-                    t1="$($BB date +%s 2>/dev/null || echo 0)"
-                    if [ $((t1 - t0)) -lt 8 ]; then
-                        direct_fast_fails=$((direct_fast_fails + 1))
-                    else
-                        direct_fast_fails=0
-                    fi
-                    if [ "$direct_fast_fails" -ge 3 ] && [ -x /usr/bin/weston ]; then
-                        $BB printf 'game-session=direct-fallback-weston restarts=%s\n' "$gs_restarts" > "$status_dir/game-session.status"
-                        $BB mkdir -p /run/user/0 && $BB chmod 0700 /run/user/0
-                        export XDG_RUNTIME_DIR=/run/user/0
-                        start_weston /run/ktr2/weston.log default
-                        $BB sleep 2
-                        use_direct=0
-                    fi
-                else
-                    for socket in /run/user/0/wayland-*; do
-                        [ -S "$socket" ] || continue
-                        $BB chown 0:1000 "$socket" 2>/dev/null || true
-                        $BB chmod 0660 "$socket" 2>/dev/null || true
-                    done
-                    $BB printf 'game-session=running mode=nested restarts=%s\n' "$gs_restarts" > "$status_dir/game-session.status"
-                    /usr/sbin/ktr2-game-session --run-nested > "$status_dir/game-session.log" 2>&1
-                    gs_rc=$?
-                fi
-                gs_restarts=$((gs_restarts + 1))
-                $BB printf 'game-session=exited rc=%s restarts=%s; respawning\n' "$gs_rc" "$gs_restarts" > "$status_dir/game-session.status"
-                [ -f /run/ktr2/no-respawn ] && break
-                $BB sleep 2
-            done
-            exit 0
+    restarts=0 fast_fails=0
+    while [ ! -f /run/ktr2/no-respawn ]; do
+        grant_game_session_devices || true
+        $BB printf 'game-session=running mode=direct restarts=%s\n' "$restarts" > "$status_dir/game-session.status"
+        t0="$($BB date +%s)"
+        mark session-start
+        run_session > "$status_dir/game-session.log" 2>&1
+        rc=$?
+        pause=2
+        if [ $(($($BB date +%s) - t0)) -lt 8 ]; then
+            $BB cp "$status_dir/game-session.log" "$status_dir/game-session-failed.log"
+            fast_fails=$((fast_fails + 1))
+            [ "$trial" = 0 ] || trial_fails=$((trial_fails + 1))
+            [ "$fast_fails" -lt 6 ] || pause=15
+        else
+            fast_fails=0
+            [ "$trial" = 0 ] || trial_fails=0
         fi
-        $BB sleep 1
-        ticks=$((ticks + 1))
+        restarts=$((restarts + 1))
+        $BB printf 'game-session=exited rc=%s restarts=%s; respawning\n' "$rc" "$restarts" > "$status_dir/game-session.status"
+        [ ! -f /run/ktr2/no-respawn ] || break
+        $BB sleep "$pause"
     done
-    $BB printf 'game-session=not-started reason=steam-seed-timeout\n' > "$status_dir/game-session.status"
 ) &
 exit 0

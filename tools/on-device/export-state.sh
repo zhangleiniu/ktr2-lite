@@ -1,8 +1,9 @@
-# Read-only: records what the hand-built lite root contains, so that it can be rebuilt.
+# Read-only: records what the system and the trial root, if there is one, contain.
 # usage: ktr2.py run export-state.sh --out <dir>
 # tools/build/lite-root.sh also uses the unpackaged() function.
 # Network profiles, accounts, keys and caches are left out; file names there can be private.
-L=/run/media/steam/lite; R=$L/rootfs; O=$(mktemp -d /run/ktr2/state.XXXX)
+L=/run/media/steam/lite; R=$L/rootfs; [ -d $R ] || R=/
+O=$(mktemp -d /run/ktr2/state.XXXX)
 
 packages() { dpkg-query --admindir="$1/var/lib/dpkg" -W -f '${Package}:${Architecture} ${Version} ${db:Status-Abbrev}\n' | LC_ALL=C sort; }
 # Files that no package owns, as "hash mode path" or "link target path".
@@ -43,15 +44,14 @@ cat $R/etc/apt/sources.list $R/etc/apt/sources.list.d/* 2>/dev/null > $O/apt-sou
 unpackaged / > $O/unpackaged-base.txt &
 unpackaged $R > $O/unpackaged-lite.txt &
 wait
-(cd $L/dl && find . -type f -not -path './x/*' | LC_ALL=C sort | xargs -d '\n' sha256sum) > $O/downloads.sha256
 { sha256sum /run/media/steam/.ktr2/modules/*.ko /lib/modules/$(uname -r)/extra/*.ko; } 2>/dev/null > $O/modules.sha256
 {
     uname -r
     . $R/etc/os-release; echo "$PRETTY_NAME"
     ls -ld $R/usr/local/bin/retroarch $R/usr/bin/retroarch 2>/dev/null
     df -h / $L | cat
-    du -xsm $R $L/dl
-    ls -l $L $L/init-boot
+    du -xsm $R
+    ls -l $L
 } > $O/summary.txt 2>&1
 for f in $O/*; do n=${f##*/}; wc -l "$f" | sed "s#$O/##"; echo "FILE:$n.gz:$(gzip -9nc "$f" | base64 -w0):END"; done
 rm -r $O

@@ -1,4 +1,7 @@
 #!/bin/busybox sh
+# Mounts the data area: the part of the userdata partition behind the root file system.
+# An area without the KTR2-DATA label, for example Steam's, is formatted if the marker file exists.
+# So flashing over the Steam system erases it, and flashing a newer image keeps the data.
 # Keep the shell entry point compatible with the offline build syntax check.
 exec /usr/bin/python3 -I - "$@" <<'PY'
 import contextlib
@@ -11,14 +14,14 @@ import struct
 import subprocess
 import sys
 
-ROOT_BYTES = 17179869184
+ROOT_BYTES = 4 << 30  # the size of the image, see tools/build/image.py
 MIN_TAIL_BYTES = 4 * 1024 * 1024 * 1024
 UFS_SYSFS_PREFIX = '/sys/devices/platform/soc/112b0000.ufshci/'
 MOUNT = '/run/media/steam'
 ROOT_LABEL = b'KTR2_LINUX'
-TAIL_LABEL = b'KTR2-STEAM'
-AUTO_FORMAT_MARKER = '/etc/ktr2/auto-format-steam-tail'
-STATUS = '/run/ktr2/steam-storage.status'
+TAIL_LABEL = b'KTR2-DATA'
+AUTO_FORMAT_MARKER = '/etc/ktr2/auto-format-data'
+STATUS = '/run/ktr2/storage.status'
 
 
 def require(ok, reason):
@@ -118,7 +121,7 @@ def validate_root_ext4(device):
         require(info['label'] == ROOT_LABEL, 'root-label-mismatch')
 
 
-def tail_is_valid_steam_ext4(device, tail_bytes):
+def tail_is_valid_ext4(device, tail_bytes):
     info = read_ext4_superblock(device, ROOT_BYTES)
     if info is None:
         return False
@@ -146,7 +149,7 @@ def inspect_loops(dev_rdev, tail_bytes, mounted_source):
 def validate(allow_unformatted=False):
     device, dev_rdev, part_bytes, tail_bytes = discover_userdata_device()
     validate_root_ext4(device)
-    tail_ready = tail_is_valid_steam_ext4(device, tail_bytes)
+    tail_ready = tail_is_valid_ext4(device, tail_bytes)
     if not tail_ready and not allow_unformatted:
         raise RuntimeError('tail-not-formatted')
     mounted = mount_at(MOUNT)
@@ -177,31 +180,18 @@ def ensure_root_dir(path, mode=0o755):
 
 def directories():
     ensure_root_dir(MOUNT, 0o755)
-    home = MOUNT + '/home'
-    ensure_root_dir(home, 0o755)
     ensure_root_dir(MOUNT + '/.ktr2', 0o700)
-    with contextlib.ExitStack() as stack:
-        for path in (home + '/ktr2', MOUNT + '/steamapps'):
-            if not os.path.lexists(path):
-                os.mkdir(path, 0o700)
-                os.chown(path, 1000, 1000, follow_symlinks=False)
-            fd = safe_dir(path, owner=1000)
-            stack.callback(os.close, fd)
-    pid = os.fork()
-    if pid == 0:
-        try:
-            os.setgroups([])
-            os.setgid(1000)
-            os.setuid(1000)
-            os.umask(0o077)
-            os.chdir(home + '/ktr2')
-            for name in ('.local', '.local/share', '.config', '.cache', '.cache/mesa_shader_cache', '.steam'):
-                fd = safe_dir(name, owner=1000, mode=0o700, create=True)
-                os.close(fd)
-            os._exit(0)
-        except Exception:
-            os._exit(1)
-    require(os.waitpid(pid, 0)[1] == 0, 'user-directories-failed')
+    ensure_root_dir(MOUNT + '/lite', 0o755)
+    home = MOUNT + '/lite/home'
+    if not os.path.lexists(home):
+        os.mkdir(home, 0o755)
+        os.chmod(home, 0o755)
+        os.chown(home, 1000, 1000, follow_symlinks=False)
+    os.close(safe_dir(home, owner=1000))
+    # Lets the start script try the interconnect driver on a new data area.
+    state = MOUNT + '/.ktr2/mmqos-state'
+    if not os.path.lexists(state):
+        Path(state).write_text('new\n')
 
 
 def main():
@@ -210,7 +200,7 @@ def main():
     require(args in ([], ['--check'], ['--format-tail']), 'invalid-arguments')
     for path in ('/run', '/run/ktr2'):
         os.close(safe_dir(path, create=True))
-    lockfd = os.open('/run/ktr2/steam-storage.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    lockfd = os.open('/run/ktr2/storage.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     require(stat.S_ISREG(os.fstat(lockfd).st_mode) and os.fstat(lockfd).st_uid == 0, 'unsafe-lock')
     fcntl.flock(lockfd, fcntl.LOCK_EX)
 
@@ -238,8 +228,8 @@ def main():
             require(owned_loop.startswith('/dev/loop') and '\n' not in owned_loop, 'invalid-loop-result')
             if not tail_ready:
                 require(allow_format, 'tail-not-formatted')
-                subprocess.run(['/usr/sbin/mkfs.ext4', '-q', '-F', '-L', 'KTR2-STEAM', owned_loop], check=True)
-                require(tail_is_valid_steam_ext4(device, tail_bytes), 'tail-format-verify-failed')
+                subprocess.run(['/usr/sbin/mkfs.ext4', '-q', '-F', '-L', TAIL_LABEL.decode(), owned_loop], check=True)
+                require(tail_is_valid_ext4(device, tail_bytes), 'tail-format-verify-failed')
                 formatted = True
             subprocess.run(['/bin/mount', '-t', 'ext4', '-o', 'noatime,nosuid,nodev', owned_loop, MOUNT], check=True)
             owned_mount = True
@@ -260,6 +250,6 @@ def main():
 try:
     main()
 except Exception as error:
-    print('steam-storage: ' + str(error), file=sys.stderr)
+    print('storage: ' + str(error), file=sys.stderr)
     sys.exit(1)
 PY
