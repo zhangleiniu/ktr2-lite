@@ -47,7 +47,7 @@ Known problems:
 | Buttons | Action |
 |---|---|
 | Select + Start | Leave the game |
-| Guide | RetroArch menu |
+| Guide | RetroArch menu; "Close Content" there also leaves the game |
 | Select + R1 / L1 | Save / load state |
 
 ## Repository layout

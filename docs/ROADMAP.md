@@ -39,6 +39,9 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   writes entries with installed cores. Installed on the device; Symphony of the Night starts from the
   menu and returns to it. The image was made again
   with them but has not been flashed.
+- **"Close Content" returns to ES-DE** (December 27) instead of stopping in RetroArch's menu:
+  `quit_on_close_content = "2"`. Tested on the device with a PlayStation game started from ES-DE. The
+  image made before does not have it yet.
 - **Put games directly in the system's folder:** ES-DE shows a folder per game as a folder.
 
 - **GameCube, Wii and PlayStation 2** (December 27): the `dolphin` and `armsx2` cores are installed and
