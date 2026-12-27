@@ -1,59 +1,111 @@
 # Development
 
-The device scripts need PowerShell 7 on Windows and a handheld that already runs
-the base system with the USB console login enabled. The `.mjs` tools need Node.js 18
-or later.
+Development happens on macOS or Linux. Windows is only needed for flashing.
 
-## Safety
+- `tools/device/ktr2.py` needs Python 3.9 or later, and a handheld that already runs the base
+  system with the USB console login enabled.
+- `tools/build/` and `tests/` need Docker on an ARM64 machine. OrbStack on an Apple silicon Mac
+  works.
+- The `.mjs` tools need Node.js 18 or later.
 
-- The only partitions this project may write are `boot_a`, `init_boot_a` and
-  `userdata`. Never write `preloader`, the GPT, `nvram`, `nvdata`, `proinfo`,
-  `seccfg`, `super` or `vbmeta`, and never use "Format All" or "Firmware Upgrade".
-- Do not install all of `rootfs-overlay/`. Its `etc/ktr2-local-login` disables the
-  USB console login.
-- Do not install `ktr2-rcS` from KTR2-Linux on a device that uses ktr2-lite. It does
-  not start the lite session.
-- Never delete `/run/media/steam/lite/rootfs` while the running system's directories
-  are bound into it. `device/lite-mount.sh` binds `/dev`, `/proc`, `/sys`, `/run` and
-  `/tmp`.
+Read the safety rules in [CLAUDE.md](../CLAUDE.md) before using a tool that changes the device.
+Plans and findings are in [ROADMAP.md](ROADMAP.md).
+
+## Building the lite root
+
+Put these files in `downloads/` (ignored by git), or name another folder in `KTR2_DOWNLOADS`:
+
+- the files and cores in `downloads.lock.json`; see [below](#third-party-downloads)
+- `base/userdata_q10_6g128_linux_20261206.simg`, from `spflash/` in upstream's release
+  archive of December 6, 2026
+
+```sh
+tools/build/build-lite-root.sh
+```
+
+This takes about one minute, and two or three the first time. It writes to `out/lite-root/`:
+
+| File | Contents |
+|---|---|
+| `lite-rootfs.tar.gz` | `rootfs/`, for `/run/media/steam/lite/` |
+| `lite-home.tar.gz` | `home/` with the PPSSPP assets, for the same place |
+| `lite-mount.sh` | Goes next to them |
+| `packages.txt`, `unpackaged.txt` | What the root contains |
+
+The script unpacks the base image, installs Ubuntu packages from a fixed
+[snapshot](https://snapshot.ubuntu.com), adds ES-DE, RetroArch and the cores, and copies
+`rootfs-lite-overlay/` over it. It leaves out Steam's 1 GB installation archive. It fails if a
+download has the wrong hash, the packages differ from `manifests/packages-lite.txt`, a library is
+missing, or RetroArch does not start. Repeated builds give identical archives.
+
+To install the result, connect the handheld by USB and to the same Wi-Fi as the computer:
+
+```sh
+tools/device/ktr2.py install-root      # about four minutes
+tools/device/ktr2.py reboot-report
+```
+
+Settings, saves and games in `home/` are kept. `ktr2.py rollback-root` and a reboot return to the
+previous root.
+
+To change packages, edit the lists in `tools/build/lite-root.sh`, build, and copy
+`out/lite-root/packages.txt` to `manifests/packages-lite.txt`. To compare with a device, export
+its state with `export-state.sh` and pass the list of files:
+
+```sh
+gunzip out/state/*.gz
+tools/build/build-lite-root.sh --compare out/state/unpackaged-lite.txt
+```
+
+The unpacked base system and the packages are cached in the Docker volume `ktr2-lite-build`,
+which can be deleted.
 
 ## USB console
 
-`tools/device/serial.ps1` logs in as root over USB and runs one command. It reads the
-password from the file named by `$env:KTR2_PASSWORD_FILE`, or from
-`private/root-password.txt`, which git ignores.
+`tools/device/ktr2.py` logs in as root over USB. It reads the password from the file named by
+`KTR2_PASSWORD_FILE`, or from `private/root-password.txt`, which git ignores. It exits with the
+status of the remote command.
 
-```powershell
-tools/device/serial.ps1 -Command 'uname -r'
+```sh
+tools/device/ktr2.py exec 'uname -r'
 ```
 
-`tools/device/run.ps1` uploads and runs a script from `tools/on-device/`:
+`run` uploads and runs a script from `tools/on-device/`:
 
-```powershell
-$t = 'tools/on-device'
-tools/device/run.ps1 -Script $t/shot.sh -Upload $t/scanout.py -OutDir out
+```sh
+cd tools/on-device
+../device/ktr2.py run shot.sh --upload scanout.py --out ../../out
 ```
 
 ## Tools
 
-| Script | Purpose | Changes the device |
+| Command | Purpose | Changes the device |
 |---|---|---|
-| `device/deploy-lite.ps1` | Install `rootfs-lite-overlay/` | Lite root |
-| `device/deploy-base.ps1` | Install named files from `rootfs-overlay/`, with backup | Base system |
-| `device/deploy-boostd.ps1` | Compile and install `ktr2_boostd.c`, with backup | Base system |
-| `device/reboot-report.ps1` | Reboot and print the boot timeline | Reboots |
+| `ktr2.py install-root` | Install the built lite root over Wi-Fi, keep the current one as `rootfs.prev` | Lite root, after a reboot |
+| `ktr2.py rollback-root` | Swap the lite root with `rootfs.prev` | Lite root, after a reboot |
+| `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Lite root |
+| `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
+| `ktr2.py deploy-boostd` | Compile and install `ktr2_boostd.c`, with backup | Base system |
+| `ktr2.py boot-watch` | Read the console during a boot | No |
+| `ktr2.py reboot-report` | Reboot and print the boot timeline | Reboots |
 | `on-device/export-state.sh` | List packages, unpackaged files and hashes | No |
 | `on-device/shot.sh` | Capture the panel | No |
 | `on-device/steady.sh` | Sample the frame rate in test games | Changes the RetroArch settings, then restores them |
 | `on-device/fetch-test-roms.sh` | Download homebrew for testing | ROM folders |
 | `on-device/build-init.sh` | Build and test `init.c`, prepare an `init_boot_a` image file | No partition is written |
-| `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the PC |
-| `fetch-downloads.mjs` | Download and check third-party files | Runs on the PC |
+| `build/build-lite-root.sh` | Build the lite root | Runs on the computer |
+| `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the computer |
+| `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |
 | `build_gamescope_noble_*.sh` | Upstream's gamescope build, for an ARM64 Ubuntu 24.04 container | Not run in this project |
 
-The device scripts were rearranged from working ones when this repository was created.
-In this form, `serial.ps1`, `run.ps1` and `export-state.sh` have been run on the
-device. The others have not.
+`ktr2.py exec`, `run`, `install-root`, `rollback-root` and `reboot-report`, with `export-state.sh`,
+`shot.sh` and `steady.sh`, have been run on the device from macOS. `deploy-lite` and `deploy-base`
+have only been run against the simulated handheld in `tests/`; `deploy-boostd` has not been run in
+this form, nor have the other `on-device/` scripts since they were rearranged.
+
+```sh
+tests/run.sh
+```
 
 ## Factory modules
 
@@ -84,11 +136,3 @@ The libretro build server replaces the cores daily and keeps dated RetroArch bui
 for about two weeks. On December 27, 2026, four cores had already changed: `fceumm`,
 `parallel_n64`, `pcsx_rearmed` and `swanstation`. Copies of the tested files must be
 kept, because a fresh download will fail for more of them over time.
-
-## Next steps
-
-1. Write a repeatable build script for the lite root, to run in an ARM64 Ubuntu 24.04
-   container.
-2. Replace the PowerShell scripts with Python, so that they also run on macOS.
-3. Add settings for Wi-Fi, brightness and volume.
-4. Build an image without Steam and the compilers.

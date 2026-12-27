@@ -5,9 +5,8 @@ Mali-G615). It starts [ES-DE](https://es-de.org) and
 [RetroArch](https://www.retroarch.com) directly, without Steam.
 
 **It cannot be installed from this repository yet.** The system runs on one
-device, where its root file system was set up by hand. This repository holds the
-source and configuration; a script that rebuilds the root file system is the next
-step.
+device. A script builds its root file system, which is installed there next to
+Steam, but there is no image for flashing yet. See the [roadmap](docs/ROADMAP.md).
 
 ## How it works
 
@@ -36,8 +35,8 @@ Measured on one device, December 2026:
 | Start-up | 22 s from kernel start to ES-DE. The bootloader adds an estimated 10 s |
 | Frame rate | About 59.5 fps in SNES, PSP and Dreamcast homebrew |
 | Shows a picture with homebrew | NES, SNES, GBA, PlayStation, PSP, Dreamcast, Nintendo 64 |
-| Works | Controls, Wi-Fi with a saved network, reboot from ES-DE |
-| Not tested | Commercial games, sound output, suspend, power-off from ES-DE |
+| Works | Controls, Wi-Fi with a saved network, reboot and power-off from ES-DE |
+| Not tested | Commercial games, sound output, suspend |
 
 Known problems:
 
@@ -66,6 +65,7 @@ Known problems:
 | `patches/` | gamescope patch and pinned PanVK sources |
 | `downloads.lock.json` | Third-party downloads and their hashes |
 | `manifests/` | Packages in the base system and in the lite root |
+| `tests/` | Tests for the console tool, without a handheld |
 | `tools/` | See [Development](docs/DEVELOPMENT.md) |
 
 ## License

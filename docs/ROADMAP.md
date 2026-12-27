@@ -1,0 +1,95 @@
+# Roadmap
+
+Updated December 27, 2026. Results are from one device and measured unless marked otherwise.
+Usage of the tools is in [DEVELOPMENT.md](DEVELOPMENT.md), the rules are in
+[CLAUDE.md](../CLAUDE.md).
+
+## Goal
+
+A clean, light handheld Linux in the style of ROCKNIX, without SteamOS or Steam, that starts
+in about 30 seconds. ROCKNIX itself does not support MediaTek chips, and upstream states that
+the mainline kernel lacks display, GPU, Wi-Fi and charging drivers for the MT6878. So the kernel,
+drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArch replace Steam.
+
+## Current state
+
+- The lite session is the default on the test device. It is a second root in
+  `/run/media/steam/lite/rootfs` next to Steam, on base release 2026-12-06 with the fixes from
+  KTR2-Linux.
+- **Start-up:** 21.9 s from kernel start to ES-DE, down from 82 s to a usable Steam screen. The
+  bootloader adds an estimated 10 s. About 13 s of the rest is polling in the initramfs.
+- **Graphics:** OpenGL 4.6 through Zink on PanVK. Homebrew for NES, SNES, GBA, PlayStation, PSP,
+  Dreamcast and Nintendo 64 shows a picture. SNES, PSP and Dreamcast hold about 59.5 fps.
+- **Build:** `tools/build/build-lite-root.sh` rebuilds the lite root from the base image and
+  locked downloads. All 583 package versions match the device, and there are no unexplained file
+  differences. It is installed on the device since December 27; the root set up by hand is kept as
+  `rootfs.prev`. ES-DE, Wi-Fi and the SNES, PSP and Dreamcast tests (59.6 to 59.8 fps) work in it.
+- **Tools:** `tools/device/ktr2.py` replaces the PowerShell scripts. See DEVELOPMENT.md for what
+  has been run on the device.
+- **Muted for testing:** the system volume is 0 and muted, and the device's `retroarch.cfg` has
+  `audio_mute_enable = "true"`. To undo: set that to `"false"`, then run
+  `wpctl set-mute @DEFAULT_AUDIO_SINK@ 0` and `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.4` in the
+  session's environment.
+
+Not tested: commercial games, sound output and suspend.
+
+## Next steps
+
+1. [x] Repeatable build of the lite root in an ARM64 Ubuntu 24.04 container.
+2. [x] Python instead of PowerShell.
+3. [ ] When the owner is at hand: write the faster `init_boot_a`. It is built and self-tested but has
+   never booted; expected to save about 10 s. The image and `flash.sh` are on the device in
+   `/run/media/steam/lite/init-boot/`. If it does not start, the released `init_boot` must be
+   flashed back with SP Flash Tool.
+4. [ ] **Test by the owner:** controls, and power-off from the menu without USB followed by a start,
+   work (December 27). Still open: start-up by stopwatch, sound, suspend.
+5. [x] Install a built root on the device over Wi-Fi, next to the current one. Swapping the two
+   directories back was tested, but not a boot from the old one afterwards.
+6. [ ] **Next:** settings, usable with the gamepad, for Wi-Fi, brightness and volume.
+7. [ ] Slimming: remove compilers, debuggers, and Steam's libraries in `/opt/ktr2/steam-deps`.
+   Look into the GPU memory use of ES-DE.
+8. [ ] An image without Steam. Upstream's packing scripts have fixed paths and need parameters.
+   Flashing it erases all data, which is acceptable during development.
+9. [ ] Later: game transfer over Wi-Fi, backup of saves, 1620x1080 internally.
+
+## Known problems
+
+| Problem | State |
+|---|---|
+| `swanstation` shows a white screen | Possibly a missing BIOS |
+| `mupen64plus_next` crashes with the Flappy Bird homebrew | Open |
+| Black screen after unplugging USB, needed a forced restart | Seen once, under Steam; cause unknown. If it happens again, plug USB back in and collect logs first |
+| Powering off with USB attached starts the device again | Bootloader behaviour. `ktr2-rcS` then restarts once, because Wi-Fi does not work in that boot mode |
+| Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, not yet on the device |
+
+## Findings to keep
+
+- **Frame rate drop to 20 fps after 8 s:** `ktr2-boostd` only knew Steam and Wine games, so the GPU
+  fell to about 300 MHz after the input boost. It now recognises emulators and holds 775 MHz. At
+  686 MHz SNES is fine but 3D cores drop frames. 1620x1080 needs 865 MHz or more, so the internal
+  resolution is 1080x720; `/run/media/steam/lite/session.conf` can override it.
+- **Ten seconds without a display:** the base image lacks `mmqos-mt6878.ko`, which the display
+  driver waits for. It is taken from `vendor_boot`, as is `sec-rng.ko`.
+- **`upowerd` must not start before the battery driver.** It then reads a charge of -1 and powers
+  the device off, in a loop.
+- **Stop a daemon before replacing its file.** Otherwise the root cannot be remounted read-only.
+- **Measure frame rates from games started in ES-DE,** or pause ES-DE. It keeps drawing otherwise.
+- **A console login does not mean the system has started.** ES-DE appears later.
+- **Do not use `gamescopectl screenshot`.** The session restarted after it once; use
+  `tools/on-device/shot.sh`.
+
+## Flashing notes
+
+From flashing the base system on Windows. See the rules in CLAUDE.md first.
+
+- Upstream's one-click tool fails with `GPT layout change` because it passes `flash.xml` where the
+  scatter file belongs. Do not follow its advice to format. Run `SPFlashToolV6.exe -i <config.xml>`
+  with a configuration that names the scatter file.
+- Start the tool, wait for `scan device START` in its log, attach USB, and hold the power button to
+  force a restart. The tool takes over during the restart.
+- It then reports a timeout after 120 s although the images are written. Keep the device connected
+  for about 10 minutes before starting it.
+- The released image lacks the fixes in `rootfs-overlay/`. Reinstall them afterwards, except
+  `etc/ktr2-local-login`.
+- Returning to Android needs the factory `boot`, `init_boot` and `userdata` images, which are not
+  available here.
