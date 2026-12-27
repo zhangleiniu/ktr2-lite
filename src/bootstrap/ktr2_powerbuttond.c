@@ -9,7 +9,7 @@
  *     1. Saves exact user brightness & blanks LCD backlight immediately (0 ms).
  *     2. Marks /run/ktr2/sleeping so ktr2-boostd releases /dev/cpu_dma_latency & boost.
  *     3. Grabs touchscreen (synaptics_dsx) & gamepad (KT Controller) via EVIOCGRAB.
- *     4. Freezes (SIGSTOP) active games, FEXInterpreter, steamwebhelper, mangoapp.bin
+ *     4. Freezes (SIGSTOP) active games, ES-DE, emulators, FEXInterpreter, steamwebhelper, mangoapp.bin
  *        and drops GPU/DDR floors so Mali-G615 drains to active_count=0.
  *     5. Powers off dual oca72559 speaker PAs & MT6369 analog DAC muxes, enables Wi-Fi PS.
  *     6. Sends "sleep" to /run/ktr2/weston-pm.sock so Weston disables CRTC0 cleanly:
@@ -264,7 +264,7 @@ static void restore_compositor_affinities_and_boostd(void) {
         else if (strcmp(comm, "gamescope-wl") == 0)
             pin_pid_cores(pid, 6, 6);
         else if (strcmp(comm, "Xwayland") == 0)
-            pin_pid_cores(pid, 4, 5);
+            pin_pid_cores(pid, 4, 7); /* as ktr2-game-session does */
         else if (strcmp(comm, "ktr2-boostd") == 0)
             kill(pid, SIGUSR1);
     }
@@ -321,6 +321,26 @@ static int is_wine_helper(const char *comm) {
     return 0;
 }
 
+/* ES-DE and the emulators, as in ktr2_boostd.c. By executable, not by comm: PPSSPP renames
+ * RetroArch's main thread. */
+static int is_emulator(pid_t pid) {
+    static const char *const names[] = {
+        "es-de", "retroarch", "PPSSPPSDL", "dolphin-emu", "dolphin-emu-nogui", "flycast",
+        "melonDS", "duckstation-qt", "duckstation-nogui", "mupen64plus", NULL
+    };
+    char link[64], exe[256];
+    snprintf(link, sizeof(link), "/proc/%d/exe", (int)pid);
+    ssize_t n = readlink(link, exe, sizeof(exe) - 1);
+    if (n <= 0) return 0;
+    exe[n] = '\0';
+    const char *name = strrchr(exe, '/');
+    name = name ? name + 1 : exe;
+    for (int i = 0; names[i]; i++) {
+        if (strcmp(name, names[i]) == 0) return 1;
+    }
+    return 0;
+}
+
 static void signal_sleep_targets(int sig) {
     DIR *d = opendir("/proc");
     if (!d) return;
@@ -340,7 +360,7 @@ static void signal_sleep_targets(int sig) {
 
         size_t l = strlen(comm);
         int is_game_exe = (l > 4 && strcasecmp(comm + l - 4, ".exe") == 0 && !is_wine_helper(comm));
-        if (is_game_exe ||
+        if (is_game_exe || is_emulator(pid) ||
             strcmp(comm, "FEXInterpreter") == 0 ||
             strcmp(comm, "steamwebhelper") == 0 ||
             strcmp(comm, "mangoapp.bin") == 0) {
@@ -511,7 +531,7 @@ static int enter_sleep(int pwr_fd, int *grab_touch_fd, int *grab_pad_fd,
         if (*grab_pad_fd >= 0) ioctl(*grab_pad_fd, EVIOCGRAB, 1);
     }
 
-    /* 3. Pause active games, FEX, steamwebhelper, mangoapp so GPU drains cleanly */
+    /* 3. Pause active games, ES-DE, emulators, FEX, steamwebhelper, mangoapp so GPU drains cleanly */
     signal_sleep_targets(SIGSTOP);
 
     /* 4. Drop GPU/DDR floors & power down speaker PAs / analog DAC muxes + Wi-Fi PS */
