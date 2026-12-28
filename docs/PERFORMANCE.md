@@ -20,6 +20,7 @@ The bootloader runs before this and takes about 10 s. That is an estimate, and s
 |---|---|---|
 | SNES, PSP, Dreamcast | About 59.5 fps | Homebrew |
 | PlayStation, Game Boy Advance, PSP | 58 to 60 fps, 55 to 56 while a PSP game loads | Menus and intros of commercial games |
+| Dreamcast | 30 fps, steady for 8 s | First room of Code: Veronica, a commercial game |
 | GameCube | One game holds its 30 fps, another reaches 32 to 47 of 60 fps | Menus and intros |
 | PlayStation 2 | 49 to 60 of 60 fps in a cutscene, 33 to 60 elsewhere | One game |
 | NES, Nintendo 64 | Not measured, the picture is correct | Homebrew |
