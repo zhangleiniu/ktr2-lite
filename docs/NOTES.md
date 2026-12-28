@@ -58,11 +58,20 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   `ktr2-boostd` now holds 775 MHz and the highest memory clock there: 59 to 60 fps, with single
   seconds at 55. Memory matters more than the GPU: 53 fps without it, 55 at 910 MHz. The effect on
   battery life has not been measured.
-- **ES-DE's load does not come from the old Mesa.** Measured about 24 s after the kernel start, menu idle: 36 % of a core and
-  1.24 GB resident with Mesa 24.0.5, 38 % and 1.24 GB with 25.2.8 (one run each). About 1.1 GB of it is not ordinary
-  process memory, probably GPU memory. The busiest thread is Zink's flush queue, so ES-DE seems to draw every frame. After
-  four hours the older session held 1.68 GB, its private memory having grown from 0.11 to 0.40 GB; whether it
-  keeps growing is open.
+- **ES-DE used 1.2 GB because of one Vulkan extension.** Zink sets the flag of
+  `VK_EXT_multisampled_render_to_single_sampled` on every image, and PanVK then reserves memory for all sample
+  counts at once: 96.9 instead of 4.9 MB for a picture of 800x800, 87 instead of 3.5 MB for a screen buffer. The build
+  renames the extension's name in `libgallium`, so Zink does not find it. ES-DE's GPU memory fell from 997 to 98 MB
+  and its resident memory from 1208 to 296 MB, with the same picture. Mesa's version, the theme's pictures, `MaxVRAM`,
+  `ZINK_DESCRIPTORS` and our `PANVK_*` settings were not the cause. This should also help OpenGL cores; not measured.
+- **ES-DE draws 60 frames per second even when nothing moves.** `libktr2_es_idle.so` halves that after 8 s without
+  a button. Idle, measured over 6 s each: ES-DE 35 to 27 % of a core, the whole system 79 to 66 %, GPU active 74 to 50 %.
+  In the installed build ES-DE took about 32 % idle and 40 % after a button, GPU active 38 and 72 %.
+  The effect on battery life is not measured. Waiting one frame after each swap gave 44 fps, so it goes by the clock.
+- **Neither change slows games:** six readings each with and without them gave about 59.6 fps in Patapon and 24 to 29 of 30 in The
+  Wind Waker's title. Taking the screenshots for the readings costs some of that, so single readings differ.
+- **An ES-DE session of four hours held 1.68 GB,** its private memory having grown from 0.11 to 0.40 GB. That was before
+  these changes; whether it still grows is open.
 - **Without ES-DE the system is small:** 36 user processes with about 154 MB together, gamescope and Xwayland
   included (December 27).
 - **Ten seconds without a display:** the base image lacks `mmqos-mt6878.ko`, which the display

@@ -126,6 +126,7 @@ which can be deleted.
 tools/build/compile.sh boostd          # done by ktr2.py deploy-boostd
 tools/build/compile.sh inputd          # done by ktr2.py deploy-inputd
 tools/build/compile.sh powerbuttond    # done by ktr2.py deploy-powerbuttond
+tools/build/compile.sh es-idle         # done by build-lite-root.sh; preloaded into ES-DE
 tools/build/compile.sh init            # also runs the tests of init.c
 ```
 

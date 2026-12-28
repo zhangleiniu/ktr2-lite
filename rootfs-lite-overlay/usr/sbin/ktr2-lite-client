@@ -21,4 +21,6 @@ $BB cp /etc/ktr2-lite/kt-controller.cfg "$RA/autoconfig/sdl2/KT Controller.cfg"
 $BB cp /etc/ktr2-lite/es_systems.xml "$ES/custom_systems/es_systems.xml"
 
 [ -n "${KTR2_LITE_CMD:-}" ] && exec $BB sh -c "$KTR2_LITE_CMD"
+# Halves the frame rate while no button is pressed; not passed on to games.
+export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}/usr/lib/aarch64-linux-gnu/libktr2_es_idle.so"
 exec /opt/ktr2-lite/es-de/usr/bin/es-de --no-update-check

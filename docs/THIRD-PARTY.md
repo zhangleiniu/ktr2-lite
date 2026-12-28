@@ -8,6 +8,7 @@ Exact versions and hashes are in [downloads.lock.json](../downloads.lock.json) a
 |---|---|---|
 | Ubuntu 24.04 packages | Various, in `/usr/share/doc/*/copyright` of the image | `deb-src` of [snapshot.ubuntu.com](https://snapshot.ubuntu.com), at the time in `tools/build/lite-root.sh` |
 | Base system, `init_boot` contents and hardware services | GPL-2.0-or-later | [KTR2-Q10-Steam-Linux](https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux); changes are in this repository |
+| Mesa's OpenGL driver, from Ubuntu | MIT | As above; `tools/build/lite-root.sh` hides one Vulkan extension from it |
 | gamescope | BSD-2-Clause | [ValveSoftware/gamescope](https://github.com/ValveSoftware/gamescope), with the patch in `patches/` |
 | Mesa PanVK | MIT | Sources pinned in `patches/panvk-kbase-sources.lock` |
 | ES-DE 3.5.0 | MIT | [es-de/emulationstation-de](https://gitlab.com/es-de/emulationstation-de) |

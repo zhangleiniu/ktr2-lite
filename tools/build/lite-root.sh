@@ -148,6 +148,20 @@ chown -R 0:0 "$R/usr/share/ktr2-lite"
 
 step 'installing the overlays'
 install -m 755 /repo/out/bin/ktr2-boostd /repo/out/bin/ktr2-inputd /repo/out/bin/ktr2-powerbuttond "$R/usr/sbin/"
+install -m 644 /repo/out/bin/libktr2_es_idle.so "$R/usr/lib/aarch64-linux-gnu/"
+# Zink asks for VK_EXT_multisampled_render_to_single_sampled on every image, and PanVK then reserves
+# memory for all sample counts at once, about 30 times the image. Under another name Zink does not
+# find the extension.
+python3 - "$R"/usr/lib/aarch64-linux-gnu/libgallium-*.so <<'P'
+import sys
+name = b'VK_EXT_multisampled_render_to_single_sampled\0'
+assert len(sys.argv) == 2, 'expected one libgallium'
+with open(sys.argv[1], 'r+b') as f:
+    data = f.read()
+    assert data.count(name) == 1, 'libgallium has changed: check the memory use of ES-DE'
+    f.seek(data.index(name))
+    f.write(b'XX')
+P
 for overlay in rootfs-overlay rootfs-lite-overlay; do
 cd "/repo/$overlay"
 find . -type f ! -path ./etc/ktr2-local-login | while read -r f; do # that file disables the USB console
