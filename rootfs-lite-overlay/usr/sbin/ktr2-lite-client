@@ -25,5 +25,7 @@ $BB cp /etc/ktr2-lite/es_systems.xml "$ES/custom_systems/es_systems.xml"
 
 [ -n "${KTR2_LITE_CMD:-}" ] && exec $BB sh -c "$KTR2_LITE_CMD"
 # Halves the frame rate while no button is pressed; not passed on to games.
+# Tells ktr2-settings which changes ES-DE has not seen.
+$BB mkdir -p "$HOME/.cache/ktr2-games" && : > "$HOME/.cache/ktr2-games/started"
 export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}/usr/lib/aarch64-linux-gnu/libktr2_es_idle.so"
 exec /opt/ktr2-lite/es-de/usr/bin/es-de --no-update-check

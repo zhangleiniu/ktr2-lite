@@ -2,6 +2,7 @@
 """Tests rootfs-lite-overlay/usr/bin/ktr2-settings without a display, nmcli or wpctl. Run with tests/run.sh."""
 import importlib.machinery
 import importlib.util
+import os
 import struct
 import tempfile
 import time
@@ -171,11 +172,43 @@ class Navigation(unittest.TestCase):
             self.assertEqual(settings.find_names(), 'New: 3 names, 2 covers. Not found for 2 games.')
         with mock.patch.object(settings, 'run', return_value=(False, 'x')):
             self.assertIn('No internet', settings.find_names())
-        with mock.patch.object(settings, 'find_names', return_value='New'):
-            self.press('b', 'up', 'a')
-            self.settle()
-        self.assertTrue(self.app.reload)
-        self.assertEqual(self.app.stack[-1].message, 'New')
+        with mock.patch.object(settings, 'run', return_value=(True, '0 names, 0 covers, not found: []\n')):
+            self.assertEqual(settings.find_names(), 'No new names or covers.')
+        self.press('b', 'up')
+        for outdated, message in ((False, 'New'), (True, 'New The menu restarts when you leave.')):
+            with mock.patch.multiple(settings, find_names=lambda: 'New', menu_outdated=lambda: outdated):
+                self.press('a')
+                self.settle()
+            self.assertEqual((self.app.reload, self.app.stack[-1].message), (outdated, message))
+
+    def test_menu_outdated(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict('os.environ', HOME=home):
+            home = Path(home)
+            game, covers, cache = home / 'ROMs/gba/a.gba', home / 'ES-DE/downloaded_media/gba/covers', home / '.cache/ktr2-games'
+            for folder in (game.parent, covers, cache):
+                folder.mkdir(parents=True)
+
+            def start():
+                time.sleep(0.02)
+                (cache / 'started').write_text('')
+                time.sleep(0.02)
+                self.assertFalse(settings.menu_outdated())
+            self.assertTrue(settings.menu_outdated())  # unknown
+            start()
+            game.touch()
+            os.utime(game.parent, (1, 1))  # as rsync does
+            self.assertTrue(settings.menu_outdated())
+            start()
+            game.write_text('x')  # the same list of games
+            self.assertFalse(settings.menu_outdated())
+            game.unlink()
+            self.assertTrue(settings.menu_outdated())
+            start()
+            (covers / 'a.png').touch()
+            self.assertTrue(settings.menu_outdated())
+            start()
+            (cache / 'names.json').touch()
+            self.assertTrue(settings.menu_outdated())
 
 
 if __name__ == '__main__':

@@ -171,7 +171,21 @@ def find_names():
     if not ok or not result:
         return 'No internet connection, or the lists cannot be read. The games work without them.'
     missing = result[3].count("', '") + 1 if result[3] != '[]' else 0
-    return f'New: {result[1]} names, {result[2]} covers.' + (f' Not found for {missing} games.' if missing else '')
+    found = f'New: {result[1]} names, {result[2]} covers.' if result[1] + result[2] != '00' else 'No new names or covers.'
+    return found + (f' Not found for {missing} game{"s" * (missing > 1)}.' if missing else '')
+
+
+def menu_outdated():
+    """Whether names, covers or folders with games changed since ES-DE started; ktr2-lite-client then writes "started".
+    A folder's ctime changes with every file added, removed or renamed in it, also if the copied files keep their old times."""
+    home = Path(os.environ.get('HOME', '/'))
+    cache = home / '.cache/ktr2-games'
+    try:
+        started = (cache / 'started').stat().st_ctime_ns
+        folders = [folder for folder, _, _ in os.walk(home / 'ROMs')] + [*(home / 'ES-DE/downloaded_media').glob('*/covers')]
+        return (cache / 'names.json').exists() or any(os.stat(f).st_ctime_ns > started for f in folders)
+    except OSError:
+        return True
 
 
 def restart_menu():
@@ -422,9 +436,10 @@ class Main(Screen):
 
     def find_names(self):
         def done(result):
-            self.message = result
-            self.app.reload = True
-        self.app.start(find_names, done, 'Looking up names and covers ...')
+            self.message, self.app.reload = result
+            if self.app.reload:
+                self.message += ' The menu restarts when you leave.'
+        self.app.start(lambda: (find_names(), menu_outdated()), done, 'Looking up names and covers ...')
 
     def refresh(self):
         self.brightness, self.volume = get_brightness(), get_volume()  # the volume keys work here too
