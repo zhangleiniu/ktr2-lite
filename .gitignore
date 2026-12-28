@@ -26,6 +26,10 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Working notes, kept only locally
+/CLAUDE.md
+/docs/ROADMAP.md
+
 # Local settings, downloads and build output
 /private/
 /out/

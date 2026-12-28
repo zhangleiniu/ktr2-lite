@@ -55,7 +55,7 @@ Most tests covered menus and intros, not long play. [Performance](docs/PERFORMAN
 ## Help and development
 
 Report problems in this repository's issues, with the version, the game's system and what you did.
-To build or change the system, see [Development](docs/DEVELOPMENT.md), the [roadmap](docs/ROADMAP.md) and the
+To build or change the system, see [Development](docs/DEVELOPMENT.md) and the
 [technical notes](docs/NOTES.md).
 
 ## Credits

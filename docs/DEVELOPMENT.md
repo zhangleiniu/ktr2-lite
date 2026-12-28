@@ -8,8 +8,21 @@ Development happens on macOS or Linux. Windows is only needed for flashing.
   works.
 - The `.mjs` tools need Node.js 18 or later.
 
-Read the safety rules in [CLAUDE.md](../CLAUDE.md) before using a tool that changes the device.
-Plans are in [ROADMAP.md](ROADMAP.md), findings in [NOTES.md](NOTES.md).
+Read the [safety rules](#safety-rules) before using a tool that changes the device.
+Findings are in [NOTES.md](NOTES.md).
+
+## Safety rules
+
+- Write only `boot_a`, `init_boot_a` and `userdata`. Never write `preloader`, the GPT, `nvram`, `nvdata`, `nvcfg`,
+  `proinfo`, `protect1`, `protect2`, `seccfg`, `super`, `vbmeta*` or any B slot. Damage there can be permanent.
+- In SP Flash Tool use `Download Only`, never `Format All` or `Firmware Upgrade`, even if a tool suggests it.
+- Before writing a partition, check its name and size on the device and the image's hash, and have a
+  working image on the computer. Read it back afterwards. A failed boot can only be repaired with SP Flash Tool on Windows.
+- Judge whether an image fits by the partition table, not by names such as "6+128" or "8+256".
+- Never delete `/run/media/steam/lite/rootfs` while the running system's directories are bound into it
+  (see `device/lite-mount.sh`).
+- Do not install all of `rootfs-overlay/`: its `etc/ktr2-local-login` disables the USB console login.
+- Never publish backups of `nvram`, `proinfo` and similar partitions: they identify the device.
 
 ## Building the system
 

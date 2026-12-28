@@ -89,7 +89,7 @@ that device. Useful for changing the system or for porting to similar MediaTek h
 
 ## Flashing notes
 
-From flashing the base system on Windows. See the rules in CLAUDE.md first.
+From flashing the base system on Windows. See the [safety rules](DEVELOPMENT.md#safety-rules) first.
 
 - Upstream's one-click tool fails with `GPT layout change` because it passes `flash.xml` where the
   scatter file belongs. Do not follow its advice to format. Run `SPFlashToolV6.exe -i <config.xml>`

@@ -1,5 +1,5 @@
 # Replaces the system in the userdata partition by an image, from the running system, then restarts.
-# Started by "ktr2.py flash-userdata". ERASES the installed system; see the safety rules in CLAUDE.md.
+# Started by "ktr2.py flash-userdata". ERASES the installed system; see the safety rules in docs/DEVELOPMENT.md.
 # Variables: URL, SUM (SHA-256 of userdata.simg), MODE=check|write. "check" writes nothing to the system.
 set -e
 L=/run/media/steam/lite; R=$L/rootfs; W=$L/flash
