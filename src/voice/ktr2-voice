@@ -526,18 +526,13 @@ def screen():
     K = importlib.util.module_from_spec(importlib.util.spec_from_loader('ktr2_settings', loader))
     loader.exec_module(K)
     x = X()
-    W, H, SMALL, NORMAL = 1620, 1080, 39, 51  # an overlay is not scaled up like the menu, so it has the panel's size
+    W, H, SMALL, NORMAL = 1620, 1080, 44, 60  # an overlay is not scaled up like the menu, so it has the panel's size
+    colors = dict(background=0x12141a, text=0xeef0f4, dim=0x969caa, line=0x2e68c4, listen=0xd23c3c, done=0x46aa64)
 
     class Bar(K.Display):
         def __init__(self):
             os.environ.update(SDL_FRAMEBUFFER_ACCELERATION='0', SDL_VIDEO_X11_WINDOW_VISUALID=str(x.argb()))
-            self.sdl, self.ttf = ctypes.CDLL('libSDL2-2.0.so.0'), ctypes.CDLL('libSDL2_ttf-2.0.so.0')
-            for lib, names in ((self.sdl, 'SDL_CreateWindow SDL_CreateRenderer SDL_CreateTextureFromSurface'),
-                               (self.ttf, 'TTF_OpenFontIndex TTF_RenderUTF8_Blended')):
-                for name in names.split():
-                    getattr(lib, name).restype = ctypes.c_void_p
-            self.sdl.SDL_GetError.restype = ctypes.c_char_p
-            self.ttf.TTF_RenderUTF8_Blended.argtypes = [ctypes.c_void_p, ctypes.c_char_p, K.Color]
+            self.sdl, self.ttf = K.libraries()
             self.check(self.sdl.SDL_Init(0x20) == 0)
             self.check(self.ttf.TTF_Init() == 0)
             self.window = ctypes.c_void_p(self.check(self.sdl.SDL_CreateWindow(b'ktr2-voice', 0, 0, W, H, 0x8 | 0x10)))
@@ -546,9 +541,8 @@ def screen():
             self.check(self.sdl.SDL_GetWindowWMInfo(self.window, info))
             x.overlay(struct.unpack_from('Q', info, 16)[0])
             self.renderer = ctypes.c_void_p(self.check(self.sdl.SDL_CreateRenderer(self.window, -1, 1)))
-            self.fonts = {s: ctypes.c_void_p(self.check(self.ttf.TTF_OpenFontIndex(K.FONT.encode(), s, K.FONT_INDEX)))
-                          for s in (SMALL, NORMAL)}
-            self.cache, self.visible = {}, False
+            self.open_fonts((SMALL, NORMAL))
+            self.cache, self.colors, self.visible = {}, {k: K.rgb(v) for k, v in colors.items()}, False
 
         def visibility(self, on):
             if on != self.visible:
@@ -561,11 +555,11 @@ def screen():
                 (self.sdl.SDL_ShowWindow if on else self.sdl.SDL_HideWindow)(self.window)
                 self.visible = on
 
-        def lines(self, text, width, most):
+        def wrap(self, text, width, most):
             """Breaks text at any character, but keeps Latin words together."""
             out, line = [], ''
             for piece in re.findall(r'[!-~]+ ?|.', text.replace('\n', ' ')):
-                if line and piece not in '。，、！？：；”）' and self.texture(line + piece, NORMAL, K.TEXT)[1] > width:
+                if line and piece not in '。，、！？：；”）' and self.texture(line + piece, NORMAL, 'text')[1] > width:
                     out.append(line)
                     line = piece.lstrip()
                 else:
@@ -576,18 +570,18 @@ def screen():
                 out[-1] = out[-1][:-1] + '…'
             return out
 
-        def panel(self, title, text, hint, color=None):
-            lines = self.lines(text, W - 180, 3) if text else []
+        def panel(self, title, text, hint, color='line'):
+            lines = self.wrap(text, W - 180, 3) if text else []
             h = 177 + 69 * len(lines)
             top = H - h
             self.sdl.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 0)
             self.sdl.SDL_RenderClear(self.renderer)
-            self.box(0, top, W, h, K.BACKGROUND)
-            self.box(0, top, W, 6, color or K.SELECTED)
-            self.text(title, 90, top + 63, SMALL if lines else NORMAL, K.DIM if lines else K.TEXT, width=W - 180)
+            self.box(0, top, W, h, 'background')
+            self.box(0, top, W, 6, color)
+            self.text(title, 90, top + 63, SMALL if lines else NORMAL, 'dim' if lines else 'text', width=W - 180)
             for i, line in enumerate(lines):
                 self.text(line, 90, top + 132 + 69 * i, NORMAL, width=W - 180)
-            self.text(hint, 90, H - 48, SMALL, K.DIM, width=W - 120)
+            self.text(hint, 90, H - 48, SMALL, 'dim', width=W - 120)
             self.show()
 
     bar, speech, events = Bar(), Speech(), os.pipe()
@@ -680,19 +674,19 @@ def screen():
         m, t, tail = S['mode'], S['text'], '     B: Undo     X: Look around'
         if m == 'listen':
             if recorder.ready:
-                bar.panel('Speak now…', '', 'Release Fn when done', (210, 60, 60))
+                bar.panel('Speak now...', '', 'Release Fn when done', 'listen')
             else:
-                bar.panel('Getting ready…', '', 'Keep holding Fn')
+                bar.panel('Getting ready...', '', 'Keep holding Fn')
         elif m == 'hear':
-            bar.panel('Recognizing…', '', '')
+            bar.panel('Recognizing...', '', '')
         elif m == 'confirm':
             bar.panel('Heard:', t, 'A: Go     B: Cancel     Hold Fn: Say again')
         elif m == 'work':
-            bar.panel(f'Working… {int(time.monotonic() - S["since"])} s', t, 'B: Cancel')
+            bar.panel(f'Working... {int(time.monotonic() - S["since"])} s', t, 'B: Cancel')
         elif m == 'review':
-            bar.panel('Done' if S['pending'] else 'Answer', t, 'A: Keep' + tail if S['pending'] else 'A: OK', (70, 170, 100))
+            bar.panel('Done' if S['pending'] else 'Answer', t, 'A: Keep' + tail if S['pending'] else 'A: OK', 'done')
         elif m == 'restart':
-            bar.panel('Switching. The menu restarts for a few seconds…', t, '')
+            bar.panel('Switching. The menu restarts for a few seconds...', t, '')
         elif m == 'note':
             bar.panel(t, '', '')
 
