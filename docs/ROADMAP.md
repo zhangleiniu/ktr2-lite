@@ -64,6 +64,14 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 - **Sound and suspend work,** reported by the owner on December 27. Battery drain in suspend has not been
   measured.
 
+- **Package updates and timed saves** (December 27), in the trial root on the device, not in an image: the build now
+  installs all Ubuntu updates of its snapshot (Mesa 24.0.5 to 25.2.8 among them) and leaves out the Vulkan drivers of other GPUs.
+  RetroArch writes in-game saves every 30 s instead of only when a game ends; a new save of Golden Sun was on the storage before leaving
+  the game. PlayStation, PSP and GBA ran at 59.6 fps and The Wind Waker at 29.6 of 30, in menus and intros. The
+  owner then tried a cold start without USB, the controls, sound and suspend, and reported no faults.
+- **Scope, decided by the owner on December 27:** emulation of classic consoles only. No game streaming; PortMaster and
+  syncing saves have a low priority.
+
 ## Next steps
 
 1. [x] Repeatable build of the lite root in an ARM64 Ubuntu 24.04 container.
@@ -87,11 +95,12 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
 6. [x] Settings, usable with the gamepad and opened from ES-DE like a game. Not supported: hidden
    networks and networks with user accounts (802.1X).
 7. [x] Slimming of the lite root. Programs for the device are now compiled in the build container.
-   - [ ] Look into the GPU memory use of ES-DE.
+   - [ ] Look into the GPU memory and processor use of ES-DE: a lighter theme, a lower `MaxVRAM`. Newer Mesa did not help.
 8. [x] An image without Steam, with one root instead of two. Checked after flashing: picture, all
    services, Wi-Fi scan, a restart, and that the data area is kept. Games and `ktr2-settings` were
    checked in the same root before flashing.
-9. [ ] Later: SD cards (the kernel has the drivers; no card was tried), backup of saves, 1620x1080 internally.
+9. [ ] Compare for PlayStation 2 and GameCube: the MaliSX2 driver with ARMSX2, and standalone Dolphin with the core.
+   [ ] Later: SD cards (the kernel has the drivers; no card was tried), backup of saves, 1620x1080 internally.
 10. [ ] **First public release.** Prepared on December 27:
     - [x] Copying games over Wi-Fi, in `ktr2-settings`. Tested on the device from a browser: 60 MB in 3.6 s.
     - [x] `build-image.sh --release`: no password, USB console off, none of the factory modules.

@@ -12,10 +12,9 @@ SNAPSHOT=20261227T050000Z
 # libopengl0, ktr2-settings needs libsdl2-ttf, RetroArch needs libv4l and libxinerama1. Programs are compiled by compile.sh, not on the device.
 PACKAGES="ca-certificates curl fonts-noto-cjk imagemagick libopengl0 libretro-core-info
     libsdl2-ttf-2.0-0 libv4l-0t64 libxinerama1 locales lz4 retroarch-assets"
-# In the base system, but installed again for the fixes in newer versions.
-UPDATES="libdw1t64 libexpat1 libstdc++6 mount python3.12 rfkill util-linux"
 # In the base system but unused here. The kernel loads firmware from /run/ktr2/firmware.
-UNUSED="linux-firmware openssh-server openssh-sftp-server weston"
+# mesa-vulkan-drivers has no driver for this GPU; ours is in /opt/ktr2/panvk.
+UNUSED="linux-firmware mesa-vulkan-drivers openssh-server openssh-sftp-server weston"
 # retroarch-assets depends on 330 MB of fonts for rare scripts and links to NotoSans-Black. The
 # default font is NotoSans-SemiCondensed; without it, NotoSans-Black would take its place.
 FONTS=/usr/share/fonts/truetype/noto
@@ -111,7 +110,11 @@ for e in "${EXCLUDE[@]}"; do exclude+=(-o "Dpkg::Options::=--path-exclude=$e"); 
         -o "Dpkg::Options::=--path-include=$FONTS/NotoSans-Black.ttf" \
         -o "Dpkg::Options::=--path-include=$FONTS/NotoSans-SemiCondensed.ttf" \
         "${exclude[@]}" -o 'Dpkg::Options::=--path-include=/usr/share/doc/*/copyright' \
-        install -y --no-install-recommends $PACKAGES $UPDATES
+        install -y --no-install-recommends $PACKAGES
+    # The base system's packages are older than the snapshot, Mesa by two years.
+    in_root "${apt[@]}" "${exclude[@]}" -o 'Dpkg::Options::=--path-include=/usr/share/doc/*/copyright' \
+        -o Dpkg::Options::=--force-confold dist-upgrade -y --no-install-recommends
+    in_root "${apt[@]}" purge -y --autoremove libllvm17t64 # of the old Mesa, marked as installed by hand
     in_root locale-gen zh_CN.UTF-8 en_US.UTF-8
 } > /out/apt.log 2>&1 || { tail -30 /out/apt.log; exit 1; }
 # The same files of the packages in the base system. Only locale-gen used i18n.

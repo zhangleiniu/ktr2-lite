@@ -45,7 +45,7 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   resumed and starts games or opens the settings. Check that the game runs before each key, start only
   when ES-DE has been up for 10 s, and restart ES-DE afterwards instead of resuming it.
 - **In western PlayStation 2 games cross confirms,** the button marked A, and circle (B) cancels. Japanese games
-  often use circle to confirm.
+  often use circle to confirm. So does the Chinese Symphony of the Night on the test device, by the owner's report.
 - **PPSSPP renames RetroArch's process to `Main`.** `pgrep -x retroarch` does not find it, which looks
   like a crash. Use `pgrep -f`.
 - **A game started with the environment of an earlier session runs unthrottled** (180 to 380 fps
@@ -58,6 +58,13 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   `ktr2-boostd` now holds 775 MHz and the highest memory clock there: 59 to 60 fps, with single
   seconds at 55. Memory matters more than the GPU: 53 fps without it, 55 at 910 MHz. The effect on
   battery life has not been measured.
+- **ES-DE's load does not come from the old Mesa.** Measured about 24 s after the kernel start, menu idle: 36 % of a core and
+  1.24 GB resident with Mesa 24.0.5, 38 % and 1.24 GB with 25.2.8 (one run each). About 1.1 GB of it is not ordinary
+  process memory, probably GPU memory. The busiest thread is Zink's flush queue, so ES-DE seems to draw every frame. After
+  four hours the older session held 1.68 GB, its private memory having grown from 0.11 to 0.40 GB; whether it
+  keeps growing is open.
+- **Without ES-DE the system is small:** 36 user processes with about 154 MB together, gamescope and Xwayland
+  included (December 27).
 - **Ten seconds without a display:** the base image lacks `mmqos-mt6878.ko`, which the display
   driver waits for. It is taken from `vendor_boot`, as is `sec-rng.ko`.
 - **`upowerd` must not start before the battery driver.** It then reads a charge of -1 and powers

@@ -46,8 +46,9 @@ class ConsoleError(Exception):
 def find_port():
     """Returns the serial port of the handheld, or None."""
     if sys.platform == 'darwin':
-        listing = subprocess.run(['ioreg', '-a', '-l', '-r', '-c', 'IOUSBHostDevice'],
-                                 stdout=subprocess.PIPE, check=True).stdout
+        # ioreg fails now and then while a device is being removed; callers look again.
+        result = subprocess.run(['ioreg', '-a', '-l', '-r', '-c', 'IOUSBHostDevice'], stdout=subprocess.PIPE)
+        listing = result.stdout if result.returncode == 0 else b''
 
         def ports(node, owner=None):
             if 'idVendor' in node:
