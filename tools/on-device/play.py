@@ -16,7 +16,8 @@ TOOLS, RUN = os.path.dirname(os.path.abspath(__file__)), '/run/ktr2/play'
 HOME = '/run/media/steam/lite/home'
 OWN = f'{HOME}/.cache/ktr2-play'  # saves and states of tests
 CORES = dict(gba='mgba', gb='gambatte', gbc='gambatte', nes='fceumm', snes='snes9x', psx='pcsx_rearmed', ps2='armsx2', psp='ppsspp',
-             gc='dolphin', wii='dolphin', dreamcast='flycast', n64='mupen64plus_next', nds='melonds', megadrive='genesis_plus_gx')
+             gc='dolphin', wii='dolphin', dreamcast='flycast', n64='mupen64plus_next', nds='melonds', megadrive='genesis_plus_gx',
+             dos='dosbox_pure')
 MAX_KEYS, IDLE = 4, 900
 CELLS_X, CELLS_Y = 90, 60
 

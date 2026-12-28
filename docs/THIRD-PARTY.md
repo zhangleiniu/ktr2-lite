@@ -27,6 +27,7 @@ except for ARMSX2.
 |---|---|---|
 | armsx2 | GPL-3.0 | [ARMSX2/ARMSX2](https://github.com/ARMSX2/ARMSX2) |
 | dolphin | GPL-2.0-or-later | [libretro/dolphin](https://github.com/libretro/dolphin) |
+| dosbox_pure | GPL-2.0-or-later | [libretro/dosbox-pure](https://github.com/libretro/dosbox-pure) |
 | fbneo | **Non-commercial** | [libretro/FBNeo](https://github.com/libretro/FBNeo) |
 | fceumm | GPL-2.0 | [libretro/libretro-fceumm](https://github.com/libretro/libretro-fceumm) |
 | flycast | GPL-2.0 | [flyinghead/flycast](https://github.com/flyinghead/flycast) |

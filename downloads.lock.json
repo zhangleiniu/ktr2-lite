@@ -50,6 +50,7 @@
     "sha256": {
       "armsx2": "2e828f266ae3edcd688a894bda76369b9a14943d398d3acb9be83a4f5bf13f18",
       "dolphin": "0152258ef2b61e6986f26d93851813b997729ea591070e670a7d0372a8530a67",
+      "dosbox_pure": "a026c62abd0537b7c9b9b90105fafd005dd93d6fdc4623b6a9f9cc38463586da",
       "fbneo": "d1afecac4823931b1ef00a756a3efc7a2fddf1b4d6ce2f6f3eb106ddaf676d84",
       "fceumm": "b0749f891c4c38b7d20e968e685527219a964d01ad80c3262be61f3063aaccde",
       "flycast": "57edac80039d8e7417bcd86e72975b1faaff03c1c5f98ead0e9c046bddac8128",

@@ -51,6 +51,7 @@ Files may have any name: games for GBA, GameCube, Wii, PlayStation, PlayStation 
 | Systems | State |
 |---|---|
 | SNES, Game Boy Advance, PlayStation, PSP, Dreamcast | Full speed in what was tested |
+| DOS | One game tested, at full speed |
 | NES, Nintendo 64, Wii | Starts games; speed not measured |
 | GameCube, PlayStation 2 | Some games run at full speed, demanding ones do not |
 | Game Boy, Nintendo DS, Mega Drive, Master System, Game Gear, Mega-CD, PC Engine, Neo Geo, Neo Geo Pocket, WonderSwan, arcade | Emulator included, not tested yet |
