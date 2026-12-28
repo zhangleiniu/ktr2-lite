@@ -12,3 +12,10 @@ Smaller problems found while testing. None keeps the system from being used.
 | Closing the USB log blocks for up to 15 s if USB is attached and nothing reads it | Fixed in the new `init.c`, on the device since December 27; not tested separately |
 | USB does not come back after `ktr2-suspend --deep` | Only this test mode detaches USB. Unplug the cable and plug it in again |
 | Shutting down for a restart took 6 to 11 s twice, but 29 s and an estimated 40 s in two others | Open; start-up was not affected |
+
+## Not supported yet
+
+- Pairing Bluetooth headphones and gamepads
+- Hidden Wi-Fi networks and networks with user accounts (802.1X)
+- Sleep after a time without input
+- SD cards: the kernel has the drivers, but no card was tried

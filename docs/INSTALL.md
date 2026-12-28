@@ -3,7 +3,7 @@
 > **The first release has not been installed as described here yet.** The system itself runs on one KT-R2, but this
 > image and `flash.ps1` were only checked on a computer. If you do not want to be the first to try, wait for a later release.
 
-> **This erases everything on the handheld and replaces Android.** Copy your files off first. Returning to
+> **This erases everything on the handheld and replaces KOS, its Android system.** Copy your files off first. Returning to
 > Android needs the factory `boot`, `init_boot` and `userdata` images for your firmware. This project does not
 > have them, so get them before you start if you may want to go back.
 

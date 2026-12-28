@@ -23,5 +23,6 @@ The bootloader runs before this and takes about 10 s. That is an estimate, and s
 | GameCube | One game holds its 30 fps, another reaches 32 to 47 of 60 fps | Menus and intros |
 | PlayStation 2 | 49 to 60 of 60 fps in a cutscene, 33 to 60 elsewhere | One game |
 | NES, Nintendo 64 | Not measured, the picture is correct | Homebrew |
+| Wii | Not measured, games start | Titles, menus and intros of commercial games |
 
 Not measured: long play, battery life, and battery drain in suspend.

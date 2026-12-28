@@ -1,21 +1,21 @@
 # ktr2-lite
 
-A small Linux system that turns the **KT-R2** handheld by KT Pocket into a retro console. It starts
-straight into [ES-DE](https://es-de.org), and games run in [RetroArch](https://www.retroarch.com).
-No Android, no desktop, no account.
+The **KT-R2** handheld by KT Pocket ships with KOS, a customized Android. ktr2-lite replaces it with a system based on
+Ubuntu 24.04, with a slightly modified [ES-DE](https://es-de.org) as the front end and
+[RetroArch](https://www.retroarch.com) for the games.
+
+The main advantage over KOS is that you can customize it. ktr2-lite is open source and based on Ubuntu, so apart from some
+hardware drivers and firmware you can change whatever you like, yourself or with AI. It can even change itself: with the
+experimental [voice assistant](docs/NOTES.md#voice-assistant), connected to your Claude account, you hold a button and say how
+the menu should look. The assistant is not part of the release yet.
 
 ![A KT-R2 with ES-DE on its screen](docs/images/kt-r2.jpg)
 
-- From the power button to a usable menu in about 23 seconds (estimated, see [Performance](docs/PERFORMANCE.md))
-- Emulators for 25 systems, already set up for the KT-R2's buttons
-- Copy games over Wi-Fi from any browser, with names and covers found automatically
-- Suspend with the power button
-- Wi-Fi, brightness and volume settings that work with the gamepad
-- A read-only system: games, saves and settings are kept in a separate area and survive an update
+The system is ready for everyday use on the KT-R2 it is developed on. The built-in controls, sound, Wi-Fi, suspend and
+wake-up, and the brightness and volume settings all work. Not there yet: Bluetooth pairing. SD cards are untested.
 
-> **Early version.** The system runs on one KT-R2, but the image of the first release has not been started on a
-> handheld yet. Installing it erases everything on the handheld, and
-> going back to Android needs factory images that this project does not have.
+> **Before you install:** the image of the first release has not been started on a handheld yet.
+> Installing it erases everything on the handheld, and going back to Android needs factory images that this project does not have.
 
 ## Install
 
@@ -26,6 +26,9 @@ handhelds are supported, how to install, and what to do if something goes wrong.
 ## Adding games
 
 ktr2-lite comes without games and BIOS files. Use copies of games that you own.
+
+> These steps are for the current source. In release v0.1.0, open **Tools > Settings** in ES-DE instead of the handheld settings.
+> After copying, leave Settings, press Start and choose **Utilities > Rescan ROM directory**. That version does not look up names and covers.
 
 1. Press Start, open **Handheld settings > Wi-Fi** and connect to your network. While there are no games, **Settings** is also in the list.
 2. Go back and open **Copy games**. The screen shows an address and a code.
@@ -47,10 +50,10 @@ Files may have any name: games for GBA, GameCube, Wii, PlayStation, PlayStation 
 
 | Systems | State |
 |---|---|
-| NES, SNES, Game Boy Advance, PlayStation, PSP, Dreamcast | Full speed in what was tested |
-| Nintendo 64 | Starts games; speed not measured |
+| SNES, Game Boy Advance, PlayStation, PSP, Dreamcast | Full speed in what was tested |
+| NES, Nintendo 64, Wii | Starts games; speed not measured |
 | GameCube, PlayStation 2 | Some games run at full speed, demanding ones do not |
-| Game Boy, Nintendo DS, Wii, Mega Drive, Master System, Game Gear, Mega-CD, PC Engine, Neo Geo, Neo Geo Pocket, WonderSwan, arcade | Emulator included, not tested yet |
+| Game Boy, Nintendo DS, Mega Drive, Master System, Game Gear, Mega-CD, PC Engine, Neo Geo, Neo Geo Pocket, WonderSwan, arcade | Emulator included, not tested yet |
 
 Most tests covered menus and intros, not long play. [Performance](docs/PERFORMANCE.md) has the measurements,
 [Known issues](docs/KNOWN-ISSUES.md) the open problems. Some systems need a BIOS file; the

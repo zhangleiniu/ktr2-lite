@@ -150,6 +150,10 @@ The files are in `/run/media/steam/lite/asr-test` on the device.
 
 ### Voice assistant
 
+Hold Fn in ES-DE's menus and say, in Chinese or English, which theme to use or what to change in it; then keep or undo the change.
+Speech is recognized on the handheld, and Claude Code makes the change, so it needs internet and a Claude account. It can change
+only the look of the menu, and it is experimental: there is no simple installation yet, and signing in needs the USB console.
+
 - Installed in the trial root by `src/voice/install.sh`, not part of the build; `install-root` removes the hook in `ktr2-game-session`.
 - `ktr2-game-session` starts `ktr2-voice` as root; its part on the screen runs as the session user. Claude Code runs as user 1200, which can
   write only `lite/assistant/home` and `work`. The root part copies changes from there after checking that XML is valid and that there are no links.
