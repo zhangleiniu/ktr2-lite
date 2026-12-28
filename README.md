@@ -14,7 +14,7 @@ the menu should look. The assistant is not part of the release yet.
 The system is ready for everyday use on the KT-R2 it is developed on. The built-in controls, sound, Wi-Fi, suspend and
 wake-up, and the brightness and volume settings all work. Not there yet: Bluetooth pairing. SD cards are untested.
 
-> **Before you install:** the image of the first release has not been started on a handheld yet.
+> **Before you install:** the images of the releases so far have not been started on a handheld yet.
 > Installing it erases everything on the handheld, and going back to Android needs factory images that this project does not have.
 
 ## Install
@@ -27,8 +27,7 @@ handhelds are supported, how to install, and what to do if something goes wrong.
 
 ktr2-lite comes without games and BIOS files. Use copies of games that you own.
 
-> These steps are for the current source. In release v0.1.0, open **Tools > Settings** in ES-DE instead of the handheld settings.
-> After copying, leave Settings, press Start and choose **Utilities > Rescan ROM directory**. That version does not look up names and covers.
+> These steps are for release v0.2.0 and later.
 
 1. Press Start, open **Handheld settings > Wi-Fi** and connect to your network. While there are no games, **Settings** is also in the list.
 2. Go back and open **Copy games**. The screen shows an address and a code.
