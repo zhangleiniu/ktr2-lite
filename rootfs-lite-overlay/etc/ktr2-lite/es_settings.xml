@@ -5,3 +5,4 @@
 <string name="QuitShortcut" value="disabled" />
 <bool name="ShowQuitMenu" value="true" />
 <string name="CollectionSystemsAuto" value="recent" />
+<bool name="CustomEventScripts" value="true" />

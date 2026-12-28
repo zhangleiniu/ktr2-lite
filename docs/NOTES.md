@@ -159,6 +159,7 @@ only the look of the menu, and it is experimental: there is no simple installati
   write only `lite/assistant/home` and `work`. The root part copies changes from there after checking that XML is valid and that there are no links.
 - The bar is an X window with the property `GAMESCOPE_EXTERNAL_OVERLAY`, 1620x1080 because gamescope does not scale it. gamescope
   keeps showing the last picture of an overlay that is hidden, so an empty picture is drawn first.
+- `ktr2-keys` uses the same kind of window. gamescope mixes light linearly, so a black of 85 % over a white game still looks grey; 94 % is used.
 - ES-DE reloads the theme on Ctrl+R if `DebugMode` is on in its settings; `XSendEvent` is enough. This also makes its log longer.
 - ES-DE ignores a signal to quit while a program it started holds the program's output open. So `ktr2-settings` starts the helper that
   restarts ES-DE without it; otherwise the restart took 8 instead of 3 s.

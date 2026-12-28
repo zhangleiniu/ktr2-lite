@@ -32,7 +32,7 @@
 <path class="l" d="M813 142V44H833"/><text class="t" x="841" y="42">R2</text><text class="s" x="841" y="62">Fn + R2: fast forward</text>
 <path class="l" d="M885 160L923 122H985"/><text class="t" x="993" y="120">R1</text><text class="s" x="993" y="140">Fn + R1: save state</text>
 <path class="l" d="M836 181H985"/><text class="t" x="993" y="181">Start</text><text class="s" x="993" y="201">Fn + Start: leave game</text>
-<path class="l" d="M916 236H985"/><text class="t" x="993" y="238">A B X Y</text><text class="s" x="993" y="258">Fn + Y: frame rate</text>
+<path class="l" d="M916 236H985"/><text class="t" x="993" y="238">A B X Y</text><text class="s" x="993" y="258">Fn + X: what the buttons do</text>
 <path class="l" d="M836 291H985"/><text class="t" x="993" y="297">RetroArch menu</text>
 <path class="l" d="M881 352H985"/><text class="t" x="993" y="358">Right stick</text>
 </svg>

@@ -23,6 +23,7 @@ L1 and R1 are the long outer shoulder buttons, L2 and R2 the small ones next to 
 | R1, L1 | Save state, load state |
 | R2 | Fast forward while held |
 | Y | Frame rate on or off |
+| X | Show what the buttons do; the game pauses meanwhile |
 
 Fn is not Select, because RetroArch hides all other buttons from the game while its hotkey button is held.
 
@@ -47,6 +48,30 @@ game folder:
   are - and +, Start and Select are 1 and 2. The left stick is the Nunchuk's, the right stick points, R2 shakes the remote and L2 the Nunchuk.
 - Some Wii games get a remap file of their own from `game_names.py`, by their product code: a remote held sideways
   (A is 2, B and X are 1, R2 shakes) or a Classic Controller. See `WII` there for the list. Only Kirby's Epic Yarn and Muramasa were tried.
+
+## What the buttons do in a game
+
+`ktr2-keys` draws the buttons with what they do in this game. **Fn + X** shows it at any time, over the paused game; A, B or X
+closes it, and Fn + Start leaves the game. DOS games and games with a file of their own also show it when they start: the first
+time until A is pressed, later only while the game loads, where X keeps it. A changed text counts as new.
+
+The text comes from the first of these that exists:
+
+1. `~/.config/ktr2-lite/keys/<system>/<file name of the game without its ending>.txt`, see below
+2. the labels in `DOS.YML` inside the zip of a DOS game (`input_pad_b: enter Confirm`)
+3. the names of the original controller's buttons, moved as RetroArch's remap file for the game, folder or core says
+
+```
+# buttons: a b x y l1 r1 l2 r2 l3 r3 select start dpad ls rs, and "fn+..." for shortcuts of the game's own program
+a: Confirm
+dpad: Move
+note: Save in the inn.
+```
+
+The file only describes; it does not change a button. If the text contains Chinese, the rest of the picture is Chinese too.
+Mappings changed in DOSBox Pure's own menu are not read. A program that takes the controller for itself, such as the launcher of
+a PC game, puts `shortcuts: own` in the file and runs `ktr2-keys show <system>/<game>` on Fn + X. Its script in `ROMs/` must not close its
+output before the game ends (no `exec ... > log`), or ES-DE takes the game as ended at once and goes on behind it.
 
 ## Changing defaults
 

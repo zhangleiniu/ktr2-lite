@@ -19,6 +19,9 @@ $BB mkdir -p "$RA/autoconfig/sdl2" "$RA/system/dolphin-emu" "$RA/system/pcsx2/bi
 $BB cp /etc/ktr2-lite/kt-controller.cfg "$RA/autoconfig/sdl2/KT Controller.cfg"
 [ -f "$ES/settings/es_settings.xml" ] || $BB sed "s|@HOME@|$HOME|g" /etc/ktr2-lite/es_settings.xml > "$ES/settings/es_settings.xml"
 $BB cp /etc/ktr2-lite/es_systems.xml "$ES/custom_systems/es_systems.xml"
+# ES-DE runs these before and after a game, to show what the buttons do.
+$BB mkdir -p "$ES/scripts" && $BB cp -r /etc/ktr2-lite/scripts/. "$ES/scripts/"
+$BB sed -i 's/name="CustomEventScripts" value="false"/name="CustomEventScripts" value="true"/' "$ES/settings/es_settings.xml"
 
 # Names for new games, prepared by ktr2-settings
 [ ! -f "$HOME/.cache/ktr2-games/names.json" ] || $BB timeout 20 python3 -B /usr/share/ktr2-lite/game_names.py "$HOME" apply

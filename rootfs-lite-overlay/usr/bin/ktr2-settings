@@ -232,18 +232,23 @@ def menu_colors():
     return {name: rgb(value) for name, value in SCHEMES.get(match and match[1], SCHEMES['dark']).items()}
 
 
+def libraries():
+    sdl, ttf = ctypes.CDLL('libSDL2-2.0.so.0'), ctypes.CDLL('libSDL2_ttf-2.0.so.0')
+    for lib, names in ((sdl, 'SDL_CreateWindow SDL_CreateRenderer SDL_CreateTextureFromSurface SDL_GameControllerOpen'),
+                       (ttf, 'TTF_OpenFontIndex TTF_RenderUTF8_Blended')):
+        for name in names.split():
+            getattr(lib, name).restype = ctypes.c_void_p
+    sdl.SDL_GetError.restype = ctypes.c_char_p
+    ttf.TTF_RenderUTF8_Blended.argtypes = [ctypes.c_void_p, ctypes.c_char_p, Color]
+    return sdl, ttf
+
+
 class Display:
+    """ktr2-keys draws with this class too."""
+
     def __init__(self):
         os.environ['SDL_FRAMEBUFFER_ACCELERATION'] = '0'  # redraws are rare, so the GPU is not needed
-        self.sdl = ctypes.CDLL('libSDL2-2.0.so.0')
-        self.ttf = ctypes.CDLL('libSDL2_ttf-2.0.so.0')
-        for lib, names in ((self.sdl, 'SDL_CreateWindow SDL_CreateRenderer SDL_CreateTextureFromSurface '
-                                      'SDL_GameControllerOpen'),
-                           (self.ttf, 'TTF_OpenFontIndex TTF_RenderUTF8_Blended')):
-            for name in names.split():
-                getattr(lib, name).restype = ctypes.c_void_p
-        self.sdl.SDL_GetError.restype = ctypes.c_char_p
-        self.ttf.TTF_RenderUTF8_Blended.argtypes = [ctypes.c_void_p, ctypes.c_char_p, Color]
+        self.sdl, self.ttf = libraries()
         self.check(self.sdl.SDL_Init(0x20 | 0x2000) == 0)  # video, game controller
         self.check(self.ttf.TTF_Init() == 0)
         centered, fullscreen, software = 0x2FFF0000, 0x1001, 1
@@ -251,10 +256,13 @@ class Display:
         self.renderer = ctypes.c_void_p(self.check(self.sdl.SDL_CreateRenderer(self.window, -1, software)))
         self.sdl.SDL_RenderSetLogicalSize(self.renderer, W, H)
         self.sdl.SDL_ShowCursor(0)
+        self.open_fonts((SMALL, NORMAL, 50, LARGE))
+        self.cache, self.colors = {}, menu_colors()
+
+    def open_fonts(self, sizes):
         def font(path, size, index):
             return ctypes.c_void_p(self.check(self.ttf.TTF_OpenFontIndex(path.encode(), size, index)))
-        self.fonts = {size: (font(FONT, size, 0), font(CJK_FONT, size * 3 // 4, CJK_INDEX)) for size in (SMALL, NORMAL, 50, LARGE)}
-        self.cache, self.colors = {}, menu_colors()
+        self.fonts = {size: (font(FONT, size, 0), font(CJK_FONT, size * 3 // 4, CJK_INDEX)) for size in sizes}
 
     def check(self, value):
         if not value:
