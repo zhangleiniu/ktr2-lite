@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Makes the image for the userdata partition from /work/rootfs. Runs in the container started by
 build-image.sh. Reads the root password from standard input; an empty one keeps the console locked.
+With --release the image gets no password and no factory modules, so that it can be shared.
 
 The image has 4 GiB. The device uses the rest of the partition for data, see ktr2-storage.
 """
@@ -38,6 +39,22 @@ def set_password(password):
     assert count == 1
     shadow.write_text(text)
     (COPY / 'etc/shadow-').unlink(missing_ok=True)
+
+
+def make_shareable():
+    """Removes what must not be published and checks the rest."""
+    for name in ('mmqos-mt6878.ko', 'sec-rng.ko'):  # ktr2-factory-modules takes them from the device
+        for module in COPY.glob(f'usr/lib/modules/*/extra/{name}'):
+            module.unlink()
+    for log in (COPY / 'var/log').glob('*'):  # from upstream's build; the device mounts its own directory here
+        if log.is_file():
+            log.unlink()
+    accounts = [line.split(':') for line in (COPY / 'etc/shadow').read_text().splitlines()]
+    assert all(a[1][:1] in ('!', '*') for a in accounts), 'an account has a password'
+    assert (COPY / 'etc/ktr2-local-login').read_text() == 'disabled\n'
+    private = [p for d in ('etc/NetworkManager/system-connections', 'etc/netplan', 'root/.ssh', 'home', 'var/log', 'etc/ssh')
+               for p in (COPY / d).rglob('*') if p.is_file() and p.name != 'ssh_config']
+    assert not private, f'unexpected files: {private}'
 
 
 def write_sparse(raw, target):
@@ -85,10 +102,13 @@ def sha256(path):
 
 
 def main():
-    password = sys.stdin.read().strip()
+    release = sys.argv[1:] == ['--release']
+    password = '' if release else sys.stdin.read().strip()
     shutil.rmtree(COPY, ignore_errors=True)
     run('cp', '-a', '--reflink=auto', ROOT, COPY)
     set_password(password)
+    if release:
+        make_shareable()
     for name in ('dev', 'proc', 'sys', 'run', 'config', 'tmp'):
         assert (COPY / name).is_dir() and not (COPY / name).is_symlink(), name
     COPY.chmod(0o755)

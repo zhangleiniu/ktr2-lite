@@ -1,0 +1,119 @@
+#!/usr/bin/python3
+"""Copies two factory kernel modules from the device's own vendor_boot_a partition into the system.
+
+A released image does not contain them. Without them the display starts about 10 s later and the
+random generator is seeded late. ktr2-rcS runs this in the background when they are missing, and
+the next start uses them. The partition is only read.
+
+usage: ktr2-factory-modules               install what is missing, one attempt per data area
+       ktr2-factory-modules --extract DIR  only write the modules to DIR
+"""
+import os
+import re
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+NAMES = ('mmqos-mt6878.ko', 'sec-rng.ko')
+STATE = Path('/run/media/steam/.ktr2/factory-modules')
+LZ4, GZIP = b'\x02\x21\x4c\x18', b'\x1f\x8b'
+
+
+def ramdisk(image):
+    """Returns the unpacked ramdisk of a vendor_boot image, header version 3 or 4."""
+    if image[:8] != b'VNDRBOOT':
+        raise ValueError('not a vendor_boot image')
+    page, = struct.unpack_from('<I', image, 12)
+    size, = struct.unpack_from('<I', image, 24)
+    header, = struct.unpack_from('<I', image, 2096)
+    start = -(-header // page) * page
+    data = image[start:start + size]
+    if len(data) != size:
+        raise ValueError('truncated ramdisk')
+    tool = 'lz4' if data[:4] == LZ4 else 'gzip' if data[:2] == GZIP else None
+    return subprocess.run([tool, '-dc'], input=data, stdout=subprocess.PIPE, check=True).stdout if tool else data
+
+
+def modules(cpio, names):
+    """Returns {name: contents} of the named modules in one or more joined cpio archives."""
+    found, pos = {}, 0
+    while (pos := cpio.find(b'070701', pos)) >= 0 and pos + 110 <= len(cpio):
+        fields = [int(cpio[pos + 6 + 8 * i:pos + 14 + 8 * i], 16) for i in range(13)]
+        size, name_size = fields[6], fields[11]
+        name = os.path.basename(cpio[pos + 110:pos + 109 + name_size].decode())
+        data = pos + 110 + name_size + 3 & ~3
+        if name in names:
+            found[name] = cpio[data:data + size]
+        pos = data + size + 3 & ~3
+    return found
+
+
+def check(module, release):
+    """Refuses a module that was built for another kernel."""
+    match = re.search(rb'\0vermagic=(\S+)', module)
+    if module[:4] != b'\x7fELF' or not match or match[1].decode() != release:
+        raise ValueError('a module does not belong to the running kernel')
+
+
+def partition(name):
+    found = [e.parent.name for e in Path('/sys/class/block').glob('*/uevent')
+             if f'PARTNAME={name}' in e.read_text().split('\n')]
+    if len(found) != 1:
+        raise ValueError(f'{name} not found')
+    return '/dev/' + found[0]
+
+
+def extract(names):
+    release = os.uname().release
+    with open(partition('vendor_boot_a'), 'rb') as file:
+        found = modules(ramdisk(file.read()), names)
+    if set(found) != set(names):
+        raise ValueError('not in vendor_boot_a: ' + ', '.join(sorted(set(names) - set(found))))
+    for module in found.values():
+        check(module, release)
+    return found
+
+
+def install():
+    folder = Path('/lib/modules', os.uname().release, 'extra')
+    missing = [n for n in NAMES if not (folder / n).exists()]
+    if not missing:
+        return
+    # Written before the attempt, so a crash does not repeat at every start.
+    if STATE.exists() and STATE.read_text().strip() != 'done':
+        print('an earlier attempt failed; delete', STATE, 'to try again')
+        return
+    STATE.write_text('trying\n')
+    os.sync()
+    found = extract(missing)
+    if 'sec-rng.ko' in found:  # ktr2-rcS loads it without a safeguard, so it has to load here first
+        trial = Path('/run/ktr2/sec-rng.ko')
+        trial.write_bytes(found['sec-rng.ko'])
+        subprocess.run(['insmod', str(trial)], check=True, timeout=20)
+        trial.unlink()
+    subprocess.run(['mount', '-o', 'remount,rw', '/'], check=True)
+    try:
+        for name, data in found.items():
+            new = folder / (name + '.new')
+            new.write_bytes(data)
+            new.chmod(0o644)
+            new.rename(folder / name)
+        os.sync()
+    finally:
+        subprocess.run(['mount', '-o', 'remount,ro', '/'], check=True)
+    STATE.write_text('done\n')
+    print('installed', *found)
+
+
+if __name__ == '__main__':
+    try:
+        if sys.argv[1:] == []:
+            install()
+        elif len(sys.argv) == 3 and sys.argv[1] == '--extract':
+            for name, data in extract(NAMES).items():
+                Path(sys.argv[2], name).write_bytes(data)
+        else:
+            sys.exit(__doc__)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f'factory-modules: {error}')

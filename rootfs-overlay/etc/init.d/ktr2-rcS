@@ -36,7 +36,7 @@ if [ "$($BB cat /etc/ktr2-local-login)" = ktr2 ]; then
     $BB chown 1000:1000 /run/home/ktr2 || exit 1
     $BB chmod 0700 /run/home/ktr2 || exit 1
 fi
-$BB hostname ktr2-linux
+$BB hostname kt-r2
 
 status_dir=/run/ktr2
 status() {
@@ -212,6 +212,14 @@ leave_charging_boot_mode() {
     $BB sleep 10
 }
 leave_charging_boot_mode
+
+# Every image has the same machine ID, so each device makes its own and keeps it in the data area.
+id_file=/run/media/steam/.ktr2/machine-id
+if storage_mounted; then
+    [ -s "$id_file" ] || $BB tr -d '-' < /proc/sys/kernel/random/uuid > "$id_file"
+    $BB cp "$id_file" /run/ktr2/machine-id && $BB chmod 0444 /run/ktr2/machine-id &&
+        for f in /etc/machine-id /var/lib/dbus/machine-id; do $BB mount -o bind /run/ktr2/machine-id "$f"; done
+fi
 mark storage-done
 
 # The display driver waits for its interconnect supplier; without this factory
@@ -1302,6 +1310,8 @@ $BB touch /run/ktr2-rootfs-ready || exit 1
         fi
     done
 ) &
+# Released images lack two factory modules; take them from the device for the next start.
+storage_mounted && ( $BB sleep 20; /usr/sbin/ktr2-factory-modules > "$status_dir/factory-modules.log" 2>&1 ) &
 # The system stayed up with a picture: allow the interconnect driver next time.
 (
     $BB sleep 30
