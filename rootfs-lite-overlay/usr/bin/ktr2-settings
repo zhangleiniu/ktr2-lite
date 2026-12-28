@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Settings for the lite session, used with the gamepad: Wi-Fi, brightness and volume.
+"""Settings for the lite session, used with the gamepad: Wi-Fi, brightness, volume and copying games.
 
 ES-DE starts it like a game. It draws with SDL2 through ctypes and calls nmcli and wpctl.
 WirePlumber keeps the volume itself; ktr2-game-mode restores the brightness from BRIGHTNESS_FILE.
@@ -20,6 +20,7 @@ BRIGHTNESS_FILE = Path(os.environ.get('HOME', '/')) / '.config/ktr2-lite/brightn
 SINK = '@DEFAULT_AUDIO_SINK@'
 FONT, FONT_INDEX = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 2  # Simplified Chinese
 W, H = 1080, 720
+SHARE = Path('/usr/share/ktr2-lite')
 
 
 # --- System -----------------------------------------------------------------------------------
@@ -341,7 +342,7 @@ class Main(Screen):
     @property
     def hint(self):
         return ('A  Open     B  Exit', 'Left / Right  Change     B  Exit',
-                'Left / Right  Change     A  Mute     B  Exit')[self.row]
+                'Left / Right  Change     A  Mute     B  Exit', 'A  Open     B  Exit')[self.row]
 
     def find_network(self):
         def done(result):
@@ -352,12 +353,14 @@ class Main(Screen):
         self.brightness, self.volume = get_brightness(), get_volume()  # the volume keys work here too
 
     def press(self, name):
-        self.move(name, 3)
+        self.move(name, 4)
         direction = {'left': -1, 'right': 1}.get(name)
         if name == 'b':
             self.app.pop()
         elif self.row == 0 and name == 'a':
             self.app.push(Wifi(self.app))
+        elif self.row == 3 and name == 'a':
+            self.app.push(Transfer(self.app))
         elif self.row == 1 and direction and self.brightness is not None:
             self.message = set_brightness(step(self.brightness, direction, 5)) or ''
         elif self.row == 2 and self.volume:
@@ -379,6 +382,43 @@ class Main(Screen):
         b, v = self.brightness, self.volume
         self.slider(d, 1, 'Brightness', b, 'Unavailable' if b is None else f'{b} %')
         self.slider(d, 2, 'Volume', v and v[0], 'Unavailable' if not v else 'Muted' if v[1] else f'{v[0]} %')
+        self.draw_row(d, 3, self.row == 3, 'Copy games', 'over Wi-Fi')
+
+
+class Transfer(Screen):
+    title, hint, interval = 'Copy games', 'B  Stop and go back', 0.5
+
+    def __init__(self, app):
+        super().__init__(app)
+        sys.path.insert(0, str(SHARE))
+        import transfer
+        self.address, self.server = transfer.address(), None
+        if not self.address:
+            self.message = 'Connect to Wi-Fi first'
+            return
+        try:
+            self.server = transfer.Server(os.environ.get('HOME', '/'))
+        except OSError as error:
+            self.message = f'Cannot start: {error.strerror}'
+
+    def press(self, name):
+        if name == 'b':
+            self.close()
+            self.app.pop()
+
+    def close(self):
+        if self.server:
+            self.server.stop()
+
+    def draw(self, d):
+        if not self.server:
+            return
+        d.text('Open this address on a computer or phone in the same network:', 40, 170, SMALL, DIM)
+        d.text(f'http://{self.address}:{self.server.server_port}', 40, 230, LARGE)
+        d.text('Code:', 40, 330, SMALL, DIM)
+        d.text(self.server.code, 40, 390, LARGE)
+        d.text(self.server.status, 40, 510, SMALL, width=W - 80)
+        d.text('Leave this screen open until all files are copied.', 40, 560, SMALL, DIM)
 
 
 class Wifi(Screen):

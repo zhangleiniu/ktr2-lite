@@ -9,10 +9,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+SHARE = Path(__file__).resolve().parents[1] / 'rootfs-lite-overlay/usr/share/ktr2-lite'
 PROGRAM = Path(__file__).resolve().parents[1] / 'rootfs-lite-overlay/usr/bin/ktr2-settings'
 loader = importlib.machinery.SourceFileLoader('settings', str(PROGRAM))
 settings = importlib.util.module_from_spec(importlib.util.spec_from_loader('settings', loader))
 loader.exec_module(settings)
+settings.SHARE = SHARE
 
 
 class Values(unittest.TestCase):
@@ -153,6 +155,15 @@ class Navigation(unittest.TestCase):
         self.assertIsInstance(self.app.stack[-1], settings.Network)
         self.press('b', 'b', 'b')
         self.assertEqual(self.app.stack, [])
+
+    def test_copy_games(self):
+        self.press('b', 'up', 'a')
+        screen = self.app.stack[-1]
+        self.assertIsInstance(screen, settings.Transfer)
+        self.press('b')
+        self.assertIsInstance(self.app.stack[-1], settings.Main)
+        if screen.server:
+            self.assertEqual(screen.server.socket.fileno(), -1)
 
 
 if __name__ == '__main__':
