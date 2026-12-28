@@ -100,6 +100,9 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
    services, Wi-Fi scan, a restart, and that the data area is kept. Games and `ktr2-settings` were
    checked in the same root before flashing.
 9. [ ] Compare for PlayStation 2 and GameCube: the MaliSX2 driver with ARMSX2, and standalone Dolphin with the core.
+   [ ] First read in RetroArch's log which renderer the PSP, Dreamcast, GameCube, PlayStation 2 and Nintendo 64 cores
+   really use. RetroArch is set to Vulkan and these cores contain a Vulkan renderer, but no log confirms its use; Nintendo 64
+   probably runs on OpenGL through Zink. Compare both renderers there, also for the `mupen64plus_next` crash.
    [ ] Later: SD cards (the kernel has the drivers; no card was tried), backup of saves, 1620x1080 internally.
 10. [ ] **First public release.** Prepared on December 27:
     - [x] Copying games over Wi-Fi, in `ktr2-settings`. Tested on the device from a browser: 60 MB in 3.6 s.
@@ -113,3 +116,23 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
     - [ ] Install with `flash.ps1` on Windows, as a new user would, and time a cold start with a stopwatch.
     - [x] Shoulder buttons confirmed by the owner: L1 and R1 are the outer ones.
     - [x] Published as a pre-release, v0.1.0, before the two open tests above, by decision of the owner.
+
+After the open tests of step 10, in this order (agreed with the owner on December 27; nothing is started):
+
+11. [ ] **Measure battery drain** in suspend and while playing. There are no figures yet.
+12. [ ] **Quick resume:** save a state when leaving a game, before sleep and before power-off, and continue from it when the
+    game is opened again. First for light systems (GBA, SNES, PlayStation), tested core by core. Take care that an old state
+    does not replace a newer in-game save, and that a state from an older core may not load. Later: start into the last game.
+    - [ ] Shorten RetroArch's menu to what players need: continue, save and load, picture (shader, integer scaling),
+      controls, core options and leaving the game.
+13. [ ] **More in `ktr2-settings`:**
+    - [ ] Performance modes: save power, balanced, fast. `ktr2-boostd` has power limits made for Steam; check first that they
+      work for emulators, and choose the values after step 11.
+    - [ ] Bluetooth pairing for headphones and gamepads.
+    - [ ] Sleep after a time without input.
+14. [ ] **System updates on the handheld,** without Windows, from `ktr2-settings`. `flash-userdata` already writes and checks
+    an image over Wi-Fi. Solve first what happens when power is lost while writing; B slots must not be used.
+
+Considered and not planned: another distribution, Batocera's or Pegasus' interface or one of our own instead of ES-DE,
+another frontend instead of RetroArch, and a launcher script that writes emulator settings, because RetroArch keeps them per
+core, folder and game.
