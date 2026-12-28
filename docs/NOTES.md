@@ -45,7 +45,7 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   resumed and starts games or opens the settings. Check that the game runs before each key, start only
   when ES-DE has been up for 10 s, and restart ES-DE afterwards instead of resuming it.
 - **In western PlayStation 2 games cross confirms,** the button marked A, and circle (B) cancels. Japanese games
-  often use circle to confirm. So does the Chinese Symphony of the Night on the test device, by the owner's report.
+  often use circle to confirm.
 - **PPSSPP renames RetroArch's process to `Main`.** `pgrep -x retroarch` does not find it, which looks
   like a crash. Use `pgrep -f`.
 - **A game started with the environment of an earlier session runs unthrottled** (180 to 380 fps
