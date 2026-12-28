@@ -133,6 +133,7 @@ print(struct.unpack_from('<Q', elf, 40)[0] + entry_size * entries)
 P
 )
 unsquashfs -q -n -o "$offset" -d "$L/es-de" "$appimage" >/dev/null
+install -m 755 /repo/out/bin/es-de "$L/es-de/usr/bin/es-de" # with our menu entry, see build-es-de.sh
 7z x -y -bso0 -bsp0 -o"$L/bin" "$retroarch" retroarch
 for core in $(locked "*lock['cores']['sha256']"); do
     install -m 644 "/downloads/cores/${core}_libretro.so" "$L/cores/"

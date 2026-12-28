@@ -127,6 +127,7 @@ tools/build/compile.sh boostd          # done by ktr2.py deploy-boostd
 tools/build/compile.sh inputd          # done by ktr2.py deploy-inputd
 tools/build/compile.sh powerbuttond    # done by ktr2.py deploy-powerbuttond
 tools/build/compile.sh es-idle         # done by build-lite-root.sh; preloaded into ES-DE
+tools/build/build-es-de.sh             # done by build-lite-root.sh and ktr2.py deploy-es-de; ES-DE with patches/es-de-*.patch
 tools/build/compile.sh init            # also runs the tests of init.c
 ```
 
@@ -165,6 +166,7 @@ cd tools/on-device
 | `ktr2.py rollback-root` | Swap the trial root with `rootfs.prev`, or stop using it | Data area, after a reboot |
 | `ktr2.py flash-userdata` | Check an image on the device; with `--write`, replace the system by it | With `--write`: the whole system, at once |
 | `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Trial root, or the system if there is none |
+| `ktr2.py deploy-es-de` | Compile ES-DE with our patches, install it over Wi-Fi and restart the menu; `--official` goes back | Trial root |
 | `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
 | `ktr2.py deploy-boostd`, `deploy-inputd`, `deploy-powerbuttond` | Compile the daemon on the computer and install it, with backup | Base system |
 | `ktr2.py boot-watch` | Read the console during a boot | No |

@@ -12,7 +12,7 @@ L1 and R1 are the long outer shoulder buttons, L2 and R2 the small ones next to 
 
 | Button | Key code, SDL name | ES-DE | In a game |
 |---|---|---|---|
-| Top right | `BTN_START`, start | Main menu | Start |
+| Top right | `BTN_START`, start | Main menu, with the handheld settings | Start |
 | Right | `KEY_HOMEPAGE`, guide | - | RetroArch menu |
 | Top left | `BTN_SELECT`, back | List options | Select |
 | Left | `KEY_MENU`, misc1 | - | **Fn**, held with another button |

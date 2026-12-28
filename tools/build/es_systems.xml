@@ -1,5 +1,6 @@
 <?xml version="1.0"?>
-<!-- Adds the settings program to ES-DE. es_systems.py adds systems whose default emulator is not
+<!-- Adds the settings program to ES-DE; our ES-DE shows it only while there are no games, because it is
+     also in the main menu (patches/es-de-handheld-settings.patch). es_systems.py adds systems whose default emulator is not
      installed and writes /etc/ktr2-lite/es_systems.xml, which is copied to ES-DE at every start. -->
 <systemList>
     <system>

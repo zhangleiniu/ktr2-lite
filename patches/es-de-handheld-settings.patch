@@ -1,0 +1,117 @@
+Adds "Handheld settings" to the main menu of ES-DE 3.5.0, which runs ktr2-settings. The system "settings" of
+es_systems.xml is shown only while there are no games, and is not launched like a game. Removes the system volume
+from the sound settings, which has no effect on the KT-R2.
+
+diff --git a/es-app/src/SystemData.cpp b/es-app/src/SystemData.cpp
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -1170,6 +1170,18 @@ bool SystemData::loadConfig()
+         }
+     }
+ 
++    // KT-R2: the settings are in the main menu. Their system is only needed while there are no games,
++    // because ES-DE can't show its menu without any system.
++    if (sSystemVector.size() > 1) {
++        auto settings = std::find_if(sSystemVector.begin(), sSystemVector.end(),
++                                     [](SystemData* s) { return s->getName() == "settings"; });
++        if (settings != sSystemVector.end()) {
++            gameCount -= (*settings)->getRootFolder()->getGameCount().first;
++            delete *settings;
++            sSystemVector.erase(settings);
++        }
++    }
++
+     if (splashScreen) {
+         if (sSystemVector.size() > 0)
+             Window::getInstance()->renderSplashScreen(Window::SplashScreenState::SCANNING, 0.5f);
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -61,6 +61,9 @@ GuiMenu::GuiMenu()
+ {
+     const bool isFullUI {UIModeController::getInstance()->isUIModeFull()};
+ 
++    addEntry("HANDHELD SETTINGS", mMenuColorPrimary, true,
++             [] { ViewController::getInstance()->openHandheldSettings(); });
++
+     if (isFullUI)
+         addEntry(_("SCRAPER"), mMenuColorPrimary, true, [this] { openScraperOptions(); });
+ 
+@@ -100,9 +103,12 @@ GuiMenu::GuiMenu()
+ 
+     addChild(&mMenu);
+     addVersionInfo();
++    // KT-R2: room for the additional entry, so that "Quit" can be seen without scrolling.
++    if (isFullUI)
++        mMenu.setSize(mMenu.getSize().x, std::round(mRenderer->getScreenHeight() * 0.85f));
+     setSize(mMenu.getSize());
+     setPosition((mRenderer->getScreenWidth() - mSize.x) / 2.0f,
+-                std::round(mRenderer->getScreenHeight() * 0.13f));
++                std::round(mRenderer->getScreenHeight() * (isFullUI ? 0.08f : 0.13f)));
+ }
+ 
+ GuiMenu::~GuiMenu()
+@@ -1259,7 +1265,8 @@ void GuiMenu::openSoundOptions()
+ #endif
+ 
+ // TODO: Implement system volume support for macOS and Android.
+-#if !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__FreeBSD__) && !defined(__HAIKU__)
++// KT-R2: there is no ALSA mixer, so this slider had no effect. The volume is in the handheld settings.
++#if 0 && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__FreeBSD__) && !defined(__HAIKU__)
+     // System volume.
+     // The reason to create the VolumeControl object every time instead of making it a singleton
+     // is that this is the easiest way to detect new default audio devices or changes to the
+diff --git a/es-app/src/views/ViewController.cpp b/es-app/src/views/ViewController.cpp
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -34,6 +34,7 @@
+ #include "guis/GuiTextEditKeyboardPopup.h"
+ #include "guis/GuiTextEditPopup.h"
+ #include "utils/LocalizationUtil.h"
++#include "utils/PlatformUtil.h"
+ #include "views/GamelistView.h"
+ #include "views/SystemView.h"
+ 
+@@ -1016,6 +1017,15 @@ void ViewController::onFileChanged(FileData* file, bool reloadGamelist)
+         it->second->onFileChanged(file, reloadGamelist);
+ }
+ 
++void ViewController::openHandheldSettings()
++{
++    // Input is discarded while the program runs.
++    if (Utils::Platform::launchGameUnix("/usr/bin/ktr2-settings", "", false) != 0)
++        mWindow->queueInfoPopup("COULDN'T OPEN THE HANDHELD SETTINGS", 6000);
++    // Otherwise the screensaver may start immediately.
++    mWindow->normalizeNextUpdate();
++}
++
+ void ViewController::launch(FileData* game)
+ {
+     if (game->getType() != GAME) {
+@@ -1326,7 +1336,13 @@ void ViewController::update(int deltaTime)
+ 
+     updateSelf(deltaTime);
+ 
+-    if (mGameToLaunch) {
++    if (mGameToLaunch && mGameToLaunch->getSourceFileData()->getSystem()->getName() == "settings") {
++        // KT-R2: not a game, so no launch screen and no entry in "last played".
++        mGameToLaunch = nullptr;
++        openHandheldSettings();
++        mWindow->setBlockInput(false);
++    }
++    else if (mGameToLaunch) {
+         launch(mGameToLaunch);
+         mWindow->setGameLaunched(mGameToLaunch);
+         mGameToLaunch = nullptr;
+diff --git a/es-app/src/views/ViewController.h b/es-app/src/views/ViewController.h
+--- a/es-app/src/views/ViewController.h
++++ b/es-app/src/views/ViewController.h
+@@ -100,6 +100,8 @@ public:
+         mGameToLaunch = game;
+         mWindow->setBlockInput(true);
+     };
++    // KT-R2: opens the settings program of the handheld and returns when it was closed.
++    void openHandheldSettings();
+     const bool getGameLaunchTriggered() { return (mGameToLaunch != nullptr); }
+ 
+     bool input(InputConfig* config, Input input) override;

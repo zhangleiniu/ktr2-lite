@@ -156,6 +156,8 @@ The files are in `/run/media/steam/lite/asr-test` on the device.
 - The bar is an X window with the property `GAMESCOPE_EXTERNAL_OVERLAY`, 1620x1080 because gamescope does not scale it. gamescope
   keeps showing the last picture of an overlay that is hidden, so an empty picture is drawn first.
 - ES-DE reloads the theme on Ctrl+R if `DebugMode` is on in its settings; `XSendEvent` is enough. This also makes its log longer.
+- ES-DE ignores a signal to quit while a program it started holds the program's output open. So `ktr2-settings` starts the helper that
+  restarts ES-DE without it; otherwise the restart took 8 instead of 3 s.
 - ES-DE reads which theme to use only when it starts. So switching ends ES-DE, changes its settings and lets the session start it again; the
   question whether to keep it follows after that. Claude only names the theme in a file, which is checked against the installed ones.
 - Themes are changed in place. The first version of each changed file is kept in `lite/assistant/originals/`.

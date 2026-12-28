@@ -9,6 +9,7 @@ import argparse
 import base64
 import contextlib
 import fcntl
+import hashlib
 import http.server
 import io
 import os
@@ -325,6 +326,16 @@ def install_root(folder, port=None):
                           timeout=3600, port=port)
 
 
+def deploy_es_de(official, port=None):
+    script = ON_DEVICE / 'install-es-de.sh'
+    if official:
+        return run_script(script, variables={'VARIANT': 'official'}, port=port)
+    folder = REPO / 'out/bin'
+    digest = hashlib.sha256((folder / 'es-de').read_bytes()).hexdigest()
+    with serve(folder, ('es-de',), device_address(port)) as url:
+        return run_script(script, variables={'URL': url, 'SUM': digest}, port=port)
+
+
 def boot_watch(seconds, find=find_port):
     """Reads the console from the moment it reappears until it offers a login, so early boot never
     blocks on it. Start it before or during a reboot. Returns whether the login appeared."""
@@ -387,6 +398,8 @@ def main(arguments=None):
                    help='shell variable for the script; repeatable')
     c.add_argument('--out', metavar='DIR', help='save the files that the script returns here')
     c.add_argument('--timeout', type=float, default=60)
+    c = add('deploy-es-de', 'compile ES-DE with our patches in the build container and install it over Wi-Fi into the trial root')
+    c.add_argument('--official', action='store_true', help='go back to the official program')
     add('deploy-lite', 'install rootfs-lite-overlay/ into the trial root, or into the system if there is none')
     c = add('deploy-base', 'install files from rootfs-overlay/ into the base system, with backup')
     c.add_argument('name', help='name of the backup; an existing backup is not overwritten')
@@ -419,6 +432,10 @@ def main(arguments=None):
                 return status
             return show(run_script(ON_DEVICE / 'install-daemon.sh', [REPO / f'out/bin/ktr2-{daemon}'],
                                    variables={'NAME': daemon, 'ARGS': DAEMONS[daemon]}, timeout=50, port=a.port))
+        if a.action == 'deploy-es-de':
+            if not a.official and (status := subprocess.run([REPO / 'tools/build/build-es-de.sh']).returncode):
+                return status
+            return show(deploy_es_de(a.official, a.port))
         if a.action == 'install-root':
             return show(install_root(a.folder, a.port))
         if a.action == 'flash-userdata':

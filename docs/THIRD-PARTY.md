@@ -11,7 +11,7 @@ Exact versions and hashes are in [downloads.lock.json](../downloads.lock.json) a
 | Mesa's OpenGL driver, from Ubuntu | MIT | As above; `tools/build/lite-root.sh` hides one Vulkan extension from it |
 | gamescope | BSD-2-Clause | [ValveSoftware/gamescope](https://github.com/ValveSoftware/gamescope), with the patch in `patches/` |
 | Mesa PanVK | MIT | Sources pinned in `patches/panvk-kbase-sources.lock` |
-| ES-DE 3.5.0 | MIT | [es-de/emulationstation-de](https://gitlab.com/es-de/emulationstation-de) |
+| ES-DE 3.5.0 | MIT | [es-de/emulationstation-de](https://gitlab.com/es-de/emulationstation-de), the program compiled with the patch in `patches/`, the rest from the official AppImage |
 | RetroArch | GPL-3.0 | [libretro/RetroArch](https://github.com/libretro/RetroArch) |
 | Kernel modules and amplifier firmware from the factory system | Modules marked GPL or GPL/BSD; firmware by its maker | Taken from the base system. Their exact sources are not published by the maker |
 

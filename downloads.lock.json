@@ -2,6 +2,7 @@
   "comment": "The versions tested on the device. libretro replaces the cores daily and deletes dated RetroArch builds after about two weeks, so keep local copies: tools/fetch-downloads.mjs accepts files that are already present. Cores are locked by the .so inside the archive, because the archives are repacked every day.",
   "files": [
     { "name": "ES-DE_aarch64-3.5.0.AppImage", "url": "https://packages.es-de.org/release/3.5.0/ES-DE_aarch64.AppImage", "sha256": "b6d34657842db89628d5bc42ed465b605108b45cb1d16b15332d6c9f60136a4b" },
+    { "name": "es-de-3.5.0-source.tar.gz", "url": "https://gitlab.com/es-de/emulationstation-de/-/archive/v3.5.0/emulationstation-de-v3.5.0.tar.gz", "sha256": "3f35aaebaf65ab267d347d0957028af50e0413323277f8ae2b74fcfb836c6f7f" },
     { "name": "2026-12-27_RetroArch.7z", "url": "https://buildbot.libretro.com/nightly/linux/aarch64/2026-12-27_RetroArch.7z", "sha256": "144163b26a1d8e577aebc1a17a68bd584d598bc5d9724ed3778896c4433f728d" },
     { "name": "PPSSPP.zip", "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip", "sha256": "531a17741a42e11d6f04dadded935ba4584307cc2f34f7223507c246360e65f2" },
     { "name": "Dolphin.zip", "url": "https://buildbot.libretro.com/assets/system/Dolphin.zip", "sha256": "481cc55b92386be155e70812b5e0deb76a869bd6426714388f4dec7214a7618b" }
