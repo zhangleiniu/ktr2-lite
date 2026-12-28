@@ -117,21 +117,16 @@ class GameNames(unittest.TestCase):
             g.group_by_content(folder, folder / 'saves', titles)
             self.assertEqual((folder / 'X - Y.m3u').read_text(), 'X - Y/one.cdi\nX - Y/two.cdi\n')
             self.assertTrue((folder / 'half.cdi').exists())
+            for n in 'AB':
+                (folder / f'{n}.bin').touch()
+                (folder / f'{n}.cue').write_text(f'FILE "{n}.bin" BINARY')
+            g.group_by_content(folder, folder / 'saves', {'A.cue': ['B 2 (Japan) (Disc 1) (Leon-hen)'], 'B.cue': ['B 2 (Japan) (Disc 2) (Claire-hen)']})
+            self.assertEqual((folder / 'B 2.m3u').read_text(), 'B 2/A.cue\nB 2/B.cue\n')
 
-    def test_one_story_per_disc(self):
-        titles = {f'{n}.cue': [f'Biohazard 2 (Japan) (Disc {n}) (X-hen)'] for n in (1, 2)}
-        with tempfile.TemporaryDirectory() as t:
-            home = Path(t)
-            options, saves = home / '.config/retroarch/config/PCSX-ReARMed', home / '.config/retroarch/saves/PCSX-ReARMed'
-            for folder in (options, saves):
-                folder.mkdir(parents=True)
-            (options / 'PCSX-ReARMed.opt').write_text('a = "b"\npcsx_rearmed_memcard1 = "libretro"\n')
-            (saves / '2.srm').touch()  # its saves would be out of reach
-            g.share_cards(home, titles)
-            self.assertEqual((options / '1.opt').read_text(), 'a = "b"\npcsx_rearmed_memcard1 = "shared"\npcsx_rearmed_memcard2 = "shared"\n')
-            self.assertFalse((options / '2.opt').exists())
+    def test_disc_without_the_others(self):
+        titles = {'2.cue': ['Biohazard 2 (Japan) (Disc 2) (Claire-hen)']}
         named, _ = g.new_names(g.parse(''), list(titles), g.read_table([('Biohazard 2 (Japan)', '生化危机 2')]), titles)
-        self.assertEqual([n[0] for n in named.values()], ['生化危机 2 (里昂) / Biohazard 2 (Leon)', '生化危机 2 (克蕾儿) / Biohazard 2 (Claire)'])
+        self.assertEqual(named['2.cue'][0], '生化危机 2 (Disc 2) / Biohazard 2 (Disc 2)')
 
     def test_chinese_file_names(self):
         found = g.titles_by_chinese([('Sakura Taisen 1 & 2 (Japan)', '樱花大战 1&2')])

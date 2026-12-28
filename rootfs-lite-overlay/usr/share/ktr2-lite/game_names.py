@@ -46,9 +46,6 @@ SUFFIXES = {'.gba': 'gba', '.gb': 'gb', '.gbc': 'gbc', '.nes': 'nes', '.fds': 'n
             '.z64': 'n64', '.v64': 'n64', '.nds': 'nds', '.gcm': 'gc', '.wbfs': 'wii', '.wad': 'wii', '.cso': 'psp', '.cdi': 'dreamcast',
             '.md': 'genesis', '.gen': 'genesis', '.sms': 'mastersystem', '.gg': 'gamegear', '.pce': 'pcengine',
             '.ngp': 'ngp', '.ngc': 'ngpc', '.ws': 'wonderswan', '.wsc': 'wonderswancolor'}
-# PlayStation games with one story per disc: the discs stay separate games and share both memory cards.
-STORIES = dict.fromkeys(('biohazard2', 'residentevil2', 'biohazard2dualshockver', 'residentevil2dualshockver'),
-                        (('里昂', 'Leon'), ('克蕾儿', 'Claire')))
 CODE = re.compile(r'\b(S[CL][A-Z]{2}|[UN][CLP][A-Z]{2})[-_. ]?\d{3}', re.I)  # of a disc, in a file name
 # How Wii games that are not played with remote and Nunchuk are held; wii.rmp is for the others. The first three
 # characters of the code are the same in all regions. The numbers are RetroPad buttons: 8 is A, 0 B, 9 X, 1 Y.
@@ -174,10 +171,8 @@ def new_names(root, files, table, titles={}):
         name = english(stem, titles.get(file)) if old in (None, stem) else old
         shown = chinese
         if titles.get(file) and not file.endswith('.m3u') and (number := disc_number(titles[file])):
-            stories = STORIES.get(key(titles[file][0]), ())
-            zh, en = stories[number - 1] if number <= len(stories) else (f'Disc {number}',) * 2
-            name = re.sub(r'\s*\bDis[ck] ?\w$', '', name) + f' ({en})'
-            shown = chinese and f'{chinese} ({zh})'
+            name = re.sub(r'\s*\bDis[ck] ?\w$', '', name) + f' (Disc {number})'
+            shown = chinese and f'{chinese} (Disc {number})'
         if chinese or name not in (stem, old):
             named[file] = [f'{shown} / {name}' if chinese else name, name]
         if not chinese:
@@ -347,7 +342,7 @@ def group_discs(folder, saves):
     for (title, suffix), discs in games.items():
         order = [discs[n] for n in sorted(discs)]
         if len(discs) < 2 or sorted(discs) != list(range(1, len(discs) + 1)) \
-                or not title or key(title) in STORIES or any(p.stem in played for p in order):
+                or not title or any(p.stem in played for p in order):
             continue
         move_discs(folder, title, order)
 
@@ -361,9 +356,9 @@ def group_by_content(folder, saves, titles):
             continue
         disc = game_id.identify(path)[2]
         number, count = disc or (disc_number(found), None)
-        if number and key(found[0]) not in STORIES:
+        if number:
             title = re.sub(r'[/\\:*?"<>|]', '_', re.sub(r'\s*\([^)]*\)', '', found[0]))
-            games.setdefault((title, frozenset(tags(found[0]) - set('123456789')), count), {}).setdefault(number, []).append(path)
+            games.setdefault((title, frozenset(tags(found[0].split('(Disc')[0])), count), {}).setdefault(number, []).append(path)
     for (title, _, count), discs in games.items():
         # Without a count, a missing last disc cannot be noticed; it can be added to the .m3u by hand.
         if len(discs) > 1 and sorted(discs) == list(range(1, (count or len(discs)) + 1)) and all(len(d) == 1 for d in discs.values()):
@@ -384,22 +379,6 @@ def move_discs(folder, title, order):
         path.rename(target / path.name)
     (target / 'noload.txt').touch()
     print(f'  {title}: {len(order)} discs')
-
-
-def share_cards(home, titles):
-    """Lets the discs of a game in STORIES use the same memory card, unless they were played or have options."""
-    options = home / '.config/retroarch/config/PCSX-ReARMed'
-    for file, found in titles.items():
-        stem = Path(file).stem
-        target = options / (stem + '.opt')
-        if not found or key(found[0]) not in STORIES or target.exists() \
-                or (home / '.config/retroarch/saves/PCSX-ReARMed' / (stem + '.srm')).exists():
-            continue
-        default = options / 'PCSX-ReARMed.opt'  # options of a game replace those of the core
-        lines = [l for l in (default.read_text().splitlines() if default.exists() else []) if not l.startswith('pcsx_rearmed_memcard')]
-        options.mkdir(parents=True, exist_ok=True)
-        target.write_text('\n'.join([*lines, 'pcsx_rearmed_memcard1 = "shared"', 'pcsx_rearmed_memcard2 = "shared"', '']))
-        print(f'  shared memory cards: {file}')
 
 
 def set_wii_controls(home, folder, files):
@@ -461,8 +440,6 @@ def prepare(home, write=True):
         for file in {*unnamed, *uncovered}:
             if not titles.get(file):
                 titles[file] = by_chinese.get(chinese_key(Path(file).stem), []) if is_chinese(file) else []
-        if write and system == 'psx':
-            share_cards(home, titles)
         if write and system in ('psx', 'dreamcast'):
             group_by_content(folder, saves, titles)
             files = [str(p.relative_to(folder)) for p in game_files(folder)]

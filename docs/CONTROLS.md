@@ -73,6 +73,16 @@ Mappings changed in DOSBox Pure's own menu are not read. A program that takes th
 a PC game, puts `shortcuts: own` in the file and runs `ktr2-keys show <system>/<game>` on Fn + X. Its script in `ROMs/` must not close its
 output before the game ends (no `exec ... > log`), or ES-DE takes the game as ended at once and goes on behind it.
 
+## Changing discs
+
+A game on several discs is one entry in the menu, and its discs share the memory card.
+
+1. Save in the game.
+2. Press the right function button, open **Disc Control > Current Disc Index** and choose the disc. The game goes on with it.
+3. If the game did not ask for the disc, as Resident Evil 2 after its first story, leave it with Fn + Start, open it again and load the save.
+
+The disc chosen last is used at the next start. To begin again from disc 1, choose it in the same way. Tested with one PlayStation game.
+
 ## Changing defaults
 
 `ktr2-lite-config` runs at each start of the session. It writes a setting or remap file to the user's files
