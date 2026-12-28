@@ -69,6 +69,9 @@ drivers and system services of KTR2-Q10-Steam-Linux stay, and ES-DE and RetroArc
   RetroArch writes in-game saves every 30 s instead of only when a game ends; a new save of Golden Sun was on the storage before leaving
   the game. PlayStation, PSP and GBA ran at 59.6 fps and The Wind Waker at 29.6 of 30, in menus and intros. The
   owner then tried a cold start without USB, the controls, sound and suspend, and reported no faults.
+- **Chinese and English game names** (December 27): `tools/on-device/game-names.sh` writes them into ES-DE's game lists, sorted by
+  the English name. All 30 games on the device matched; the names stayed after starting and leaving a GBA game. Run it again
+  after adding games. The table of names states no licence, so it is downloaded and not in the image.
 - **Scope, decided by the owner on December 27:** emulation of classic consoles only. No game streaming; PortMaster and
   syncing saves have a low priority.
 

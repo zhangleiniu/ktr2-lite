@@ -159,6 +159,7 @@ cd tools/on-device
 | `on-device/shot.sh` | Capture the panel | No |
 | `on-device/steady.sh` | Sample the frame rate in test games | Changes the RetroArch settings, then restores them |
 | `on-device/fetch-test-roms.sh` | Download homebrew for testing | ROM folders |
+| `on-device/game-names.sh` | Show games with a Chinese and an English name; see the script for its uploads | With `MODE=write`: the game lists of ES-DE, with a backup, and restarts ES-DE |
 | `on-device/build-init.sh` | Prepare an `init_boot_a` image file with a compiled `init` | No partition is written |
 | `build/build-lite-root.sh` | Build the root file system | Runs on the computer |
 | `build/build-image.sh` | Make the image to flash | Runs on the computer |
