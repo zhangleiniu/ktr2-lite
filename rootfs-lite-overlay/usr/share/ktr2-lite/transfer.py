@@ -22,7 +22,8 @@ SYSTEMS = [('nes', 'NES'), ('snes', 'SNES'), ('gb', 'Game Boy'), ('gbc', 'Game B
            ('pcengine', 'PC Engine'), ('neogeo', 'Neo Geo'), ('ngp', 'Neo Geo Pocket'), ('ngpc', 'Neo Geo Pocket Color'),
            ('wonderswan', 'WonderSwan'), ('wonderswancolor', 'WonderSwan Color'), ('arcade', 'Arcade (MAME 2003-Plus)'),
            ('fbneo', 'Arcade (FinalBurn Neo)')]
-TARGETS = {name: (label, ROMS + name) for name, label in SYSTEMS} | {
+NEW = '.cache/ktr2-new'  # game_names.py sorts these files into the folders of their systems
+TARGETS = {'auto': ('Find out by itself', NEW)} | {name: (label, ROMS + name) for name, label in SYSTEMS} | {
     'bios': ('BIOS files', SYSTEM), 'bios-ps2': ('BIOS files for PlayStation 2', SYSTEM + '/pcsx2/bios')}
 
 PAGE = '''<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -35,10 +36,11 @@ LOGIN = '''<form method="post" action="/login"><p>Code shown on the handheld:
 <input name="code" inputmode="numeric" autocomplete="off" autofocus size="8"> <button>Continue</button></p>
 <p class="e">ERROR</p></form>'''
 MAIN = '''<p><label>System: <select id="target">OPTIONS</select></label> <small id="free"></small></p>
-<div id="drop">Drop files here, or <input type="file" id="files" multiple></div><ul id="queue"></ul>
+<div id="drop">Drop files or whole folders here, or <input type="file" id="files" multiple></div><ul id="queue"></ul>
 <h2>On the handheld</h2><ul id="list"></ul>
 <p><small>Keep the "Copy games" screen open until all files are finished. When you leave it, the handheld looks up names and
-covers. Discs named "Game (Disc 1)", "Game (Disc 2)" become one game.</small></p><script>
+covers, and puts games on several discs together. With "Find out by itself", it also finds the system. That is not possible for
+.chd, .zip, .7z and .pbp files: choose their system first, or move them here in the list.</small></p><script>
 const $=i=>document.getElementById(i),size=n=>n>1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB';
 const url=n=>'/files/'+$('target').value+(n?'/'+encodeURIComponent(n):'');let work=Promise.resolve();
 function item(list,text){const e=document.createElement('li');e.textContent=text;$(list).append(e);return e}
@@ -46,14 +48,21 @@ async function load(){const r=await fetch(url());if(!r.ok)return location.reload
 $('free').textContent=size(d.free)+' free';$('list').replaceChildren();if(!d.files.length)item('list','No files yet');
 for(const [n,s] of d.files){const b=document.createElement('button');b.textContent='Delete';
 b.onclick=async()=>{if(confirm('Delete '+n+'?')){await fetch(url(n),{method:'DELETE'});load()}};
-item('list',n+' ('+size(s)+') ').append(b)}}
+const e=item('list',n+' ('+size(s)+') ');e.append(b);if($('target').value=='auto'){const m=document.createElement('select');
+m.append(new Option('Move to ...',''),...[...$('target').options].filter(o=>!/^(auto|bios)/.test(o.value)).map(o=>new Option(o.text,o.value)));
+m.onchange=async()=>{const r=await fetch(url(n)+'?to='+m.value,{method:'POST'});if(!r.ok)alert(await r.text());load()};e.append(' ',m)}}}
+const skip=/^[.]|[.](txt|nfo|url|html?|pdf|jpe?g|png|sfv|md5)$/i;
+async function drop(entries){for(const e of entries){if(e.isFile){if(!skip.test(e.name))send(await new Promise((a,b)=>e.file(a,b)))}
+else{const r=e.createReader();for(let l;(l=await new Promise((a,b)=>r.readEntries(a,b))).length;)await drop(l)}}}
 function send(f){const to=url(f.name),e=item('queue',f.name+': waiting');work=work.then(()=>new Promise(done=>{
 const x=new XMLHttpRequest();x.open('PUT',to);x.upload.onprogress=p=>e.textContent=f.name+': '+Math.floor(100*p.loaded/p.total)+' %';
 const end=t=>{e.textContent=f.name+': '+t;e.className=t=='done'?'':'e';load();done()};
 x.onload=()=>end(x.status==201?'done':x.responseText||'failed');x.onerror=()=>end('connection lost');x.send(f)}))}
 $('files').onchange=e=>{[...e.target.files].forEach(send);e.target.value=''};$('target').onchange=load;
 $('drop').ondragover=e=>{e.preventDefault();$('drop').className='on'};$('drop').ondragleave=()=>$('drop').className='';
-$('drop').ondrop=e=>{e.preventDefault();$('drop').className='';[...e.dataTransfer.files].forEach(send)};load()</script>'''
+$('drop').ondrop=e=>{e.preventDefault();$('drop').className='';
+const l=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry()).filter(Boolean);
+l.some(i=>i.isDirectory)?drop(l):[...e.dataTransfer.files].forEach(send)};load()</script>'''
 
 
 class Refused(Exception):
@@ -115,7 +124,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.handle_with(self.get)
 
     def do_POST(self):
-        self.handle_with(self.login)
+        self.handle_with(self.move if self.path.startswith('/files/auto/') else self.login)
 
     def do_PUT(self):
         self.handle_with(self.put)
@@ -175,6 +184,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         finally:
             part.unlink(missing_ok=True)
         self.answer(201)
+
+    def move(self):
+        """/files/auto/<name>?to=<system>"""
+        folder, name = self.place()
+        system = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('to', [''])[0]
+        if system not in dict(SYSTEMS) or not (folder / name).is_file():
+            raise Refused(404, 'not found')
+        target = self.server.home / ROMS / system
+        target.mkdir(parents=True, exist_ok=True)
+        if (target / name).exists():
+            raise Refused(409, 'a file with this name is there already')
+        (folder / name).rename(target / name)
+        self.server.changed = True
+        self.answer(200)
 
     def delete(self):
         folder, name = self.place()

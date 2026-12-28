@@ -168,11 +168,13 @@ def find_names():
     """Returns a message."""
     ok, text = run('python3', '-B', str(SHARE / 'game_names.py'), os.environ.get('HOME', '/'), 'prepare', timeout=900)
     result = re.search(r'(\d+) names, (\d+) covers, not found: (.*)', text)
+    unsorted = re.search(r'^unsorted: ([1-9]\d*)$', text, re.M)
+    unsorted = f' {unsorted[1]} files need a system: open Copy games again.' if unsorted else ''
     if not ok or not result:
-        return 'No internet connection, or the lists cannot be read. The games work without them.'
+        return 'No internet connection, or the lists cannot be read. The games work without them.' + unsorted
     missing = result[3].count("', '") + 1 if result[3] != '[]' else 0
     found = f'New: {result[1]} names, {result[2]} covers.' if result[1] + result[2] != '00' else 'No new names or covers.'
-    return found + (f' Not found for {missing} game{"s" * (missing > 1)}.' if missing else '')
+    return found + (f' Not found for {missing} game{"s" * (missing > 1)}.' if missing else '') + unsorted
 
 
 def menu_outdated():

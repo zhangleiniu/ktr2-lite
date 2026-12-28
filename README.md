@@ -32,12 +32,12 @@ ktr2-lite comes without games and BIOS files. Use copies of games that you own.
 
 1. Press Start, open **Handheld settings > Wi-Fi** and connect to your network. While there are no games, **Settings** is also in the list.
 2. Go back and open **Copy games**. The screen shows an address and a code.
-3. Open the address on a computer or phone in the same network, enter the code, choose a system and drop the
-   files.
-4. Go back when all files are copied. The handheld then looks up a Chinese and an English name and a cover for each new game,
+3. Open the address on a computer or phone in the same network, enter the code and drop the files or whole folders. The
+   handheld finds the system by itself, except for `.chd`, `.zip`, `.7z` and `.pbp` files: choose their system first.
+4. Go back when all files are copied. The handheld then sorts the files, joins the discs of a game, looks up a Chinese and an English name and a cover for each new game,
    which needs internet, and shows the games when you leave the settings.
 
-Files may have any name: games for GBA, GameCube, Wii, PlayStation, PlayStation 2 and PSP are recognized by the code inside them.
+Files may have any name: games for GBA, GameCube, Wii, Dreamcast, PlayStation, PlayStation 2 and PSP are recognized by the code inside them, others by a Chinese or English file name.
 **Names and covers** in the handheld settings does the same for games copied in another way.
 
 ## Buttons

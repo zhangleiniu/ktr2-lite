@@ -89,6 +89,54 @@ class GameNames(unittest.TestCase):
             self.assertEqual([p.name for p in g.game_files(folder)],  # games with saves stay where they are
                              ['Old Disc A.cue', 'Old Disc B.cue', 'One (Disc 2).cue', 'Single.cue', 'X.m3u'])
 
+    def test_new_files_are_sorted(self):
+        ps1 = disc(b'SYSTEM.CNF;1', b'BOOT = cdrom:\\SLPS_015.10;1', True)
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t)
+            new = home / g.NEW
+            new.mkdir(parents=True)
+            files = {'生化 A.bin': ps1, '生化 A.cue': 'FILE "生化 A.BIN" BINARY\n'.encode('gbk'), 'a.gba': b'', 'b.iso': disc(b'UMD_DATA.BIN;1', b'ULJM-05292|', False),
+                     'c.chd': b'MComprHD', 'd.iso': disc(b'SYSTEM.CNF;1', b'BOOT2 = cdrom0:\\SLPS_250.01;1', False), 'e.gba': b'new',
+                     'f.gdi': b'1\n3 45000 4 2352 "track 03.bin" 0\n', 'track 03.bin': dreamcast(1, 1)}
+            for name, data in files.items():
+                (new / name).write_bytes(data)
+            (home / 'ROMs/gba').mkdir(parents=True)
+            (home / 'ROMs/gba/e.gba').write_bytes(b'old')
+            self.assertEqual(g.sort_new(home), ['c.chd', 'e.gba'])  # nothing is replaced
+            self.assertEqual(sorted(str(p.relative_to(home / 'ROMs')) for p in (home / 'ROMs').glob('*/*')),
+                             ['dreamcast/f.gdi', 'dreamcast/track 03.bin', 'gba/a.gba', 'gba/e.gba', 'ps2/d.iso', 'psp/b.iso',
+                              'psx/生化 A.bin', 'psx/生化 A.cue'])
+            self.assertEqual((home / 'ROMs/psx/生化 A.cue').read_text(encoding='utf-8'), 'FILE "生化 A.bin" BINARY\n')
+
+    def test_discs_by_content(self):
+        with tempfile.TemporaryDirectory() as t:
+            folder = Path(t)
+            for name, number in (('one.cdi', 1), ('two.cdi', 2), ('half.cdi', 1)):
+                (folder / name).write_bytes(dreamcast(number, 2))
+            titles = {n: ['X - Y (Japan) (Disc 1)'] for n in ('one.cdi', 'two.cdi')} | {'half.cdi': ['Z (Japan) (Disc 1)']}
+            g.group_by_content(folder, folder / 'saves', titles)
+            self.assertEqual((folder / 'X - Y.m3u').read_text(), 'X - Y/one.cdi\nX - Y/two.cdi\n')
+            self.assertTrue((folder / 'half.cdi').exists())
+
+    def test_one_story_per_disc(self):
+        titles = {f'{n}.cue': [f'Biohazard 2 (Japan) (Disc {n}) (X-hen)'] for n in (1, 2)}
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t)
+            options, saves = home / '.config/retroarch/config/PCSX-ReARMed', home / '.config/retroarch/saves/PCSX-ReARMed'
+            for folder in (options, saves):
+                folder.mkdir(parents=True)
+            (options / 'PCSX-ReARMed.opt').write_text('a = "b"\npcsx_rearmed_memcard1 = "libretro"\n')
+            (saves / '2.srm').touch()  # its saves would be out of reach
+            g.share_cards(home, titles)
+            self.assertEqual((options / '1.opt').read_text(), 'a = "b"\npcsx_rearmed_memcard1 = "shared"\npcsx_rearmed_memcard2 = "shared"\n')
+            self.assertFalse((options / '2.opt').exists())
+        named, _ = g.new_names(g.parse(''), list(titles), g.read_table([('Biohazard 2 (Japan)', '生化危机 2')]), titles)
+        self.assertEqual([n[0] for n in named.values()], ['生化危机 2 (里昂) / Biohazard 2 (Leon)', '生化危机 2 (克蕾儿) / Biohazard 2 (Claire)'])
+
+    def test_chinese_file_names(self):
+        found = g.titles_by_chinese([('Sakura Taisen 1 & 2 (Japan)', '樱花大战 1&2')])
+        self.assertEqual(found.get(g.chinese_key('樱花大战1&2 (1代汉化)[简]')), ['Sakura Taisen 1 & 2 (Japan)'])
+
     def test_wii_controls(self):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t)
@@ -138,6 +186,10 @@ def disc(file, content, raw):
     return b''.join(head + s.ljust(2048, b'\0') + bytes(280 if raw else 0) for s in sectors)
 
 
+def dreamcast(number, count):
+    return bytes(5000) + (b'SEGA SEGAKATANA SEGA ENTERPRISES'.ljust(37) + b'GD-ROM%d/%d' % (number, count)).ljust(64) + b'T1240M    V1.003' + bytes(300)
+
+
 class GameId(unittest.TestCase):
     def test_formats(self):
         gamecube = b'GM8J01'.ljust(0x1c, b'\0') + b'\xc2\x33\x9f\x3d' + bytes(0x4000)
@@ -150,7 +202,7 @@ class GameId(unittest.TestCase):
                  'e.iso': (disc(b'UMD_DATA.BIN;1', b'ULJM-05086|1', False), 'ULJM-05086'),
                  'f.bin': (disc(b'SYSTEM.CNF;1', ps1, True), 'SLPM-86247'),
                  'g.cue': (b'FILE "f.bin" BINARY\n', 'SLPM-86247'), 'h.m3u': (b'g.cue\n', 'SLPM-86247'),
-                 'i.iso': (b'', None), 'j.iso': (bytes(0x9000), None), 'k.m3u': (b'missing.cue\n', None)}
+                 'l.cdi': (dreamcast(1, 2), 'T-1240M'), 'i.iso': (b'', None), 'j.iso': (bytes(0x9000), None), 'k.m3u': (b'missing.cue\n', None)}
         with tempfile.TemporaryDirectory() as t:
             for name, (data, _) in files.items():
                 Path(t, name).write_bytes(data)

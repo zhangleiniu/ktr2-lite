@@ -48,6 +48,16 @@ class Transfer(unittest.TestCase):
             self.assertEqual(self.ask(method, path, b'x', cookie=False)[0].status, 403)
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_move_to_a_system(self):
+        self.ask('PUT', '/files/auto/a%3F.chd', b'x')
+        self.assertEqual(self.ask('POST', '/files/auto/a%3F.chd?to=psp', cookie=False)[0].status, 403)
+        for system in ('bios', '../x', ''):
+            self.assertEqual(self.ask('POST', '/files/auto/a%3F.chd?to=' + system)[0].status, 404)
+        self.assertEqual(self.ask('POST', '/files/auto/a%3F.chd?to=psp')[0].status, 200)
+        self.assertEqual((self.home / 'ROMs/psp/a?.chd').read_bytes(), b'x')
+        self.ask('PUT', '/files/auto/a%3F.chd', b'y')
+        self.assertEqual(self.ask('POST', '/files/auto/a%3F.chd?to=psp')[0].status, 409)
+
     def test_copy_list_delete(self):
         data = bytes(range(256)) * 10000
         for _ in range(2):  # the second one replaces the first

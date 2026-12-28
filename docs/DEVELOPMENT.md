@@ -226,7 +226,8 @@ tests/run.sh    # ktr2.py against a simulated handheld, the writer, ktr2-storage
 
 **Games on several discs:** `game_names.py` turns `Game (Disc 1).cue`, `Game (Disc 2).cue` and so on into one entry. The discs go
 into a folder with an empty `noload.txt`, which hides it in ES-DE, next to an `.m3u` with one path per disc. Games with saves
-are not moved, because saves are found by file name. A `.cue` that lists all discs as tracks of one disc does not work.
+are not moved, because saves are found by file name. PlayStation and Dreamcast discs with other names are joined by the code
+inside them. Discs with one story each (`STORIES`, Resident Evil 2) stay separate games that share both memory cards. A `.cue` that lists all discs as tracks of one disc does not work.
 
 `ktr2.py deploy-lite` is enough after a change to `ktr2-settings`; it does not install packages.
 
