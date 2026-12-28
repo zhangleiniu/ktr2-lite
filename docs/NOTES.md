@@ -102,3 +102,55 @@ From flashing the base system on Windows. See the [safety rules](DEVELOPMENT.md#
   `etc/ktr2-local-login`.
 - Returning to Android needs the factory `boot`, `init_boot` and `userdata` images, which are not
   available here.
+
+## Microphones
+
+Measured on December 27, 2026, with one 3 s recording of which only levels were kept. Both analog inputs deliver sound: about
+-71 dBFS in quiet and up to -50 dBFS with sound in the room, at 18 dB gain. The route is off
+after a start. To record from `hw:0,13` (`Capture_1`, which is `UL9` inside, not `UL1`), at 48 kHz, stereo, S16_LE, set with `amixer -c 0 cset`:
+
+| Control | Value |
+|---|---|
+| `UL9_CH1 ADDA_UL_CH1`, `UL9_CH2 ADDA_UL_CH2` | 1 |
+| `MISO0_MUX`, `MISO1_MUX` | `UL1_CH1`, `UL1_CH2` |
+| `PGA_L_Mux`, `PGA_R_Mux` | `AIN0`, `AIN2` |
+| `ADC_L_Mux`, `ADC_R_Mux` | `Left Preamplifier`, `Right Preamplifier` |
+| `PGA1 Volume`, `PGA2 Volume` | 3 (18 dB) |
+
+The first 0.1 s contains a loud click and should be dropped.
+
+### Speech recognition
+
+Measured on December 27, 2026, on the device with `sherpa-onnx` 2.0.4, int8 models and 4 threads on the big cores. Error rates count
+Chinese characters and English words. Real speech is 12 clips per group from the ASCEND corpus (it may have been in the models'
+training data); commands are 8 per group, spoken by macOS voices, which pronounce English words in Chinese sentences badly.
+
+| | SenseVoice 2024-07-17 | X-ASR punct 2026-06-03 |
+|---|---|---|
+| Real speech: Chinese / English / mixed | 9 / 28 / 17 % | 9 / 23 / 10 % |
+| Synthetic commands: Chinese / English / mixed | 15 / 10 / 52 % | 18 / 4 / 76 % |
+| The same, quiet and with noise | 42 / 16 / 74 % | 18 / 12 / 100 % |
+| Average time per command, time to load | 0.11 s, 1.8 s | 0.16 s, 3.0 s |
+| Peak memory, model size | 392 MB, 230 MB | 372 MB, 168 MB |
+
+**X-ASR is the choice.** One speaker then read nine commands into the handheld's microphones (24 dB gain; speech about -40 dBFS,
+background -65 dBFS), three each in Chinese, English and mixed. X-ASR got all of them right except for writing "retro arch" as two words.
+SenseVoice made mistakes in all three mixed ones ("theme" became "sme", "CRT" became "C T"). A list of hotwords improved only the
+capitals. Recognition took 0.13 to 0.18 s; one microphone is enough. Not tested: other speakers, distance, and game or fan noise.
+The files are in `/run/media/steam/lite/asr-test` on the device.
+
+### Voice assistant
+
+- Installed in the trial root by `src/voice/install.sh`, not part of the build; `install-root` removes the hook in `ktr2-game-session`.
+- `ktr2-game-session` starts `ktr2-voice` as root; its part on the screen runs as the session user. Claude Code runs as user 1200, which can
+  write only `lite/assistant/home` and `work`. The root part copies changes from there after checking that XML is valid and that there are no links.
+- The bar is an X window with the property `GAMESCOPE_EXTERNAL_OVERLAY`, 1620x1080 because gamescope does not scale it. gamescope
+  keeps showing the last picture of an overlay that is hidden, so an empty picture is drawn first.
+- ES-DE reloads the theme on Ctrl+R if `DebugMode` is on in its settings; `XSendEvent` is enough. This also makes its log longer.
+- ES-DE reads which theme to use only when it starts. So switching ends ES-DE, changes its settings and lets the session start it again; the
+  question whether to keep it follows after that. Claude only names the theme in a file, which is checked against the installed ones.
+- Themes are changed in place. The first version of each changed file is kept in `lite/assistant/originals/`.
+- While the bar is shown the controller is grabbed (`EVIOCGRAB`), so injected events do not arrive. Tests use a FIFO (`VOICE_PAD`), and a WAV file (`VOICE_FAKE`)
+  or a text (`VOICE_SAID`) instead of speech. The owner then used it with the real button and microphone and reported that it works.
+- Measured: the model loads in 3 s while the user speaks; changes took 9 to 16 s with Sonnet 5.5. In three requests Sonnet was right each time;
+  Haiku cost a tenth or less but made a cover smaller instead of bigger.

@@ -1,0 +1,764 @@
+#!/usr/bin/python3
+"""Voice assistant for the menu: hold Fn, say which theme to use or what to change in it, then keep or undo it.
+
+ktr2-game-session starts it as root inside the lite root. The root part applies changes and runs Claude Code as
+user 1200, which can write only assistant/home and assistant/work. The part on the screen runs as the session user:
+it records only while Fn is held, recognises speech on the device and keeps the sound in memory only.
+"""
+import array
+import ctypes
+import fcntl
+import filecmp
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import stat
+import struct
+import subprocess
+import sys
+import threading
+import time
+import wave
+import xml.dom.minidom
+import xml.etree.ElementTree
+
+A = '/run/media/steam/lite/assistant'
+VOICE, WORK, UNDO, ORIGINALS = A + '/voice', A + '/work/theme', A + '/undo', A + '/originals'
+ACTION, PENDING = A + '/work/action.json', A + '/pending.json'
+ES = '/run/media/steam/lite/home/ES-DE'
+SETTINGS = ES + '/settings/es_settings.xml'
+THEME_FOLDERS = '/opt/ktr2-lite/es-de/usr/share/es-de/themes', ES + '/themes'  # the later one wins
+CHOICES = {'theme': 'Theme', 'variant': 'ThemeVariant', 'colorScheme': 'ThemeColorScheme', 'fontSize': 'ThemeFontSize'}
+SESSION_USER, ASSISTANT = 1000, 1200
+MODEL = 'sonnet'
+RATE = 48000
+
+
+def es_pid():
+    for p in glob.glob('/proc/[0-9]*/comm'):
+        try:
+            if open(p).read().strip() == 'es-de':
+                return int(p.split('/')[2])
+        except OSError:
+            pass
+
+
+# --- Root part --------------------------------------------------------------------------------
+
+def files(top):
+    """Regular files below top, relative. Links and other kinds are an error."""
+    found = set()
+    for folder, dirs, names in os.walk(top):
+        for name in dirs + names:
+            path = os.path.join(folder, name)
+            mode = os.lstat(path).st_mode
+            if stat.S_ISREG(mode):
+                found.add(os.path.relpath(path, top))
+            elif not stat.S_ISDIR(mode):
+                raise ValueError('The theme contains a file that is not allowed')
+    return found
+
+
+def differences(a, b):
+    fa, fb = files(a), files(b)
+    return sorted((fa ^ fb) | {f for f in fa & fb if not filecmp.cmp(f'{a}/{f}', f'{b}/{f}')})
+
+
+def put(source, target, name, uid):
+    """Makes target/name the same as source/name, which may be missing."""
+    s, t = f'{source}/{name}', f'{target}/{name}'
+    if not os.path.lexists(s):
+        if os.path.lexists(t):
+            os.unlink(t)
+        return
+    folder = os.path.dirname(t)
+    missing = []
+    while not os.path.isdir(folder):
+        missing.append(folder)
+        folder = os.path.dirname(folder)
+    for folder in reversed(missing):
+        os.mkdir(folder, 0o755)
+        os.chown(folder, uid, uid)
+    shutil.copyfile(s, t + '.new', follow_symlinks=False)
+    os.chown(t + '.new', uid, uid)
+    os.chmod(t + '.new', 0o644)
+    shutil.copystat(s, t + '.new', follow_symlinks=False)  # equal times make the next comparison fast
+    os.chmod(t + '.new', 0o644)
+    os.replace(t + '.new', t)
+
+
+def settings():
+    text = open(SETTINGS).read()
+    return {k: (re.search(f'name="{n}" value="([^"]*)"', text) or [0, ''])[1] for k, n in CHOICES.items()}
+
+
+def themes():
+    """Installed themes by folder name: path, title and the values each offers."""
+    found = {}
+    for top in THEME_FOLDERS:
+        for path in sorted(glob.glob(top + '/*/capabilities.xml')):
+            try:
+                tree = xml.etree.ElementTree.parse(path).getroot()
+            except xml.etree.ElementTree.ParseError:
+                continue
+            folder = os.path.dirname(path)
+            found[os.path.basename(folder)] = dict(
+                path=folder, title=tree.findtext('themeName') or os.path.basename(folder),
+                variant=[v.get('name') for v in tree.iter('variant')], colorScheme=[v.get('name') for v in tree.iter('colorScheme')],
+                fontSize=[(v.text or '').strip() for v in tree.iter('fontSize')])
+    return found
+
+
+def guide(now, installed):
+    text = open(VOICE + '/guide.md').read()
+    extra = VOICE + f"/guide-{now['theme'].replace('voice-es-de', 'retromega-revisited-es-de')}.md"
+    if os.path.exists(extra):
+        text += '\n' + open(extra).read()
+    listing = '\n'.join(f"- `{n}`: {t['title']}; variants {', '.join(t['variant'])}; colour schemes {', '.join(t['colorScheme'])}; "
+                        f"font sizes {', '.join(t['fontSize'])}" for n, t in installed.items())
+    return text + f'\nIn use now: {json.dumps(now)}\n\nInstalled themes:\n{listing}\n'
+
+
+def restart_menu(values, message):
+    """Changes settings of ES-DE, which it only reads when it starts. A process of its own, because the session ends."""
+    json.dump(message, open(PENDING, 'w'))
+    subprocess.Popen([sys.executable, '-B', os.path.abspath(__file__), '--restart', json.dumps(values)], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open('/run/ktr2/voice-restart.log', 'w'))
+
+
+def restart(values):
+    pid = es_pid()
+    # The session counts one that ended within 8 s as failed.
+    while time.clock_gettime(time.CLOCK_BOOTTIME) - int(open(f'/proc/{pid}/stat').read().rsplit(')', 1)[1].split()[19]) / 100 < 15:
+        time.sleep(0.5)
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(100):
+        if not os.path.exists(f'/proc/{pid}'):
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(pid, signal.SIGKILL)
+        time.sleep(0.2)
+    text = open(SETTINGS).read()  # ES-DE writes its settings when it ends
+    for key, value in values.items():
+        text = re.sub(f'(name="{CHOICES[key]}" value=")[^"]*', lambda m: m[1] + value, text)
+    owner = os.stat(SETTINGS)
+    with open(SETTINGS + '.new', 'w') as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chown(SETTINGS + '.new', owner.st_uid, owner.st_gid)
+    os.chmod(SETTINGS + '.new', owner.st_mode & 0o777)
+    os.replace(SETTINGS + '.new', SETTINGS)
+
+
+class Worker:
+    def __init__(self, send):
+        self.send, self.process, self.cancelled = send, None, False
+        self.session, self.session_at, self.note = None, 0, ''
+        self.stop_all()
+
+    @staticmethod
+    def stop_all():
+        for p in glob.glob('/proc/[0-9]*'):
+            try:
+                if os.stat(p).st_uid == ASSISTANT:
+                    os.kill(int(p[6:]), signal.SIGKILL)
+            except OSError:
+                pass
+
+    def ask(self, text, instructions):
+        command = ['/usr/bin/setpriv', '--reuid', str(ASSISTANT), '--regid', str(ASSISTANT), '--clear-groups', '--no-new-privs',
+                   '--inh-caps=-all', '--bounding-set=-all', A + '/bin/claude', '-p', self.note + text, '--model', MODEL,
+                   '--output-format', 'json', '--tools', 'Read,Edit,Write,Glob,Grep', '--permission-mode', 'acceptEdits',
+                   '--max-turns', '40', '--append-system-prompt', instructions]
+        if self.session and time.time() - self.session_at < 1800:  # so that "a bit brighter" is understood
+            command += ['--resume', self.session]
+        env = {'HOME': A + '/home', 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'USER': 'assistant', 'SHELL': '/bin/bash', 'TERM': 'dumb'}
+        self.process = subprocess.Popen(command, cwd=A + '/work', env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, start_new_session=True, umask=0o022)
+        try:
+            out, err = self.process.communicate(timeout=180)
+        except subprocess.TimeoutExpired:
+            self.stop_all()
+            self.process.communicate()
+            raise ValueError('Stopped: it took more than 3 minutes') from None
+        finally:
+            self.stop_all()
+        try:
+            answer = json.loads(out)
+        except ValueError:
+            print('claude:', out[-500:], err[-500:], file=sys.stderr, flush=True)
+            raise ValueError('Cannot reach Claude. Check the Wi-Fi') from None
+        self.session, self.session_at, self.note = answer.get('session_id'), time.time(), ''
+        if answer.get('is_error'):
+            self.session = None
+            raise ValueError('Claude error: ' + str(answer.get('result') or answer.get('subtype'))[:120])
+        return answer.get('result') or ''
+
+    def do(self, text):
+        self.cancelled = False
+        started = time.time()
+        try:
+            now, installed = settings(), themes()
+            if now['theme'] not in installed:
+                raise ValueError('Cannot find the current theme')
+            live = installed[now['theme']]['path']
+            os.makedirs(WORK, exist_ok=True)
+            os.chown(WORK, ASSISTANT, ASSISTANT)
+            for name in differences(live, WORK):
+                put(live, WORK, name, ASSISTANT)
+            if os.path.lexists(ACTION):
+                os.unlink(ACTION)
+            message = self.ask(text, guide(now, installed))
+            if self.cancelled:
+                raise ValueError('Cancelled')
+            action = self.action(now, installed)
+            if action.get('restore'):
+                saved = ORIGINALS + '/' + now['theme']
+                if not os.path.exists(saved + '/list.json'):
+                    raise ValueError('This theme has not been changed')
+                self.change(saved + '/files', live, json.load(open(saved + '/list.json')))
+                self.send(event='done', text=message, changed=True)
+            elif action:
+                before = {k: now[k] for k in action}
+                self.write_undo(dict(settings=before))
+                print('settings', action, round(time.time() - started, 1), 's', file=sys.stderr, flush=True)
+                self.send(event='restart', text=message)
+                time.sleep(1.5)  # so that the message can be read
+                restart_menu(action, dict(event='done', text=message, changed=True))
+            else:
+                changed = self.check(differences(WORK, live))
+                self.save_originals(now['theme'], live, changed)
+                self.change(WORK, live, changed)
+                print('done', round(time.time() - started, 1), 's', changed, file=sys.stderr, flush=True)
+                self.send(event='done', text=message, changed=bool(changed))
+        except Exception as error:
+            if not isinstance(error, ValueError):
+                print(repr(error), file=sys.stderr, flush=True)
+            self.send(event='failed', text='Cancelled' if self.cancelled else str(error))
+
+    @staticmethod
+    def action(now, installed):
+        """What Claude asked for in ACTION, checked: {} | {'restore': True} | the settings to change."""
+        if not os.path.lexists(ACTION):
+            return {}
+        info = os.lstat(ACTION)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise ValueError('Not clear what to switch to. Please say it again')
+        try:
+            wanted = json.load(open(ACTION))
+            if wanted.get('restore') is True:
+                return {'restore': True}
+            theme = installed[wanted.get('theme') or now['theme']]
+            for key in ('variant', 'colorScheme', 'fontSize'):
+                if wanted.get(key) and wanted[key] not in theme[key]:
+                    raise KeyError(key)
+        except (ValueError, KeyError, AttributeError, TypeError):
+            raise ValueError('No such theme or style. Please say it again') from None
+        new = {k: wanted.get(k) or now[k] for k in CHOICES}
+        for key in ('variant', 'colorScheme', 'fontSize'):  # another theme may not have the values used so far
+            if theme[key] and new[key] not in theme[key]:
+                new[key] = theme[key][0]
+        return {k: v for k, v in new.items() if v != now[k]}
+
+    @staticmethod
+    def check(changed):
+        there = [f'{WORK}/{n}' for n in changed if os.path.exists(f'{WORK}/{n}')]
+        if sum(os.path.getsize(f) for f in there) > 50 << 20:
+            raise ValueError('The change was too large and was not used')
+        for file in there:
+            if file.endswith('.xml'):
+                try:
+                    xml.dom.minidom.parse(file)
+                except Exception:
+                    raise ValueError('The changed theme had errors and was not used') from None
+        return changed
+
+    @staticmethod
+    def save_originals(theme, live, changed):
+        """Keeps the first version of each file that is ever changed."""
+        folder = ORIGINALS + '/' + theme
+        os.makedirs(folder + '/files', exist_ok=True)
+        known = json.load(open(folder + '/list.json')) if os.path.exists(folder + '/list.json') else []
+        for name in changed:
+            if name not in known:
+                put(live, folder + '/files', name, 0)
+                known.append(name)
+        if known:
+            json.dump(known, open(folder + '/list.json', 'w'))
+
+    @staticmethod
+    def write_undo(what):
+        os.makedirs(UNDO, exist_ok=True)
+        json.dump(what, open(UNDO + '/list.json', 'w'))
+
+    def change(self, source, live, names):
+        shutil.rmtree(UNDO, ignore_errors=True)
+        os.makedirs(UNDO + '/files')
+        for name in names:
+            put(live, UNDO + '/files', name, 0)
+        self.write_undo(dict(path=live, files=names))
+        for name in names:
+            put(source, live, name, os.stat(live).st_uid)
+
+    def undo(self):
+        last = json.load(open(UNDO + '/list.json'))
+        self.note = '(The last change was undone by the user.) '
+        if 'settings' in last:
+            self.send(event='restart', text='Switching back')
+            restart_menu(last['settings'], dict(event='failed', text='Undone'))
+            return
+        for name in last['files']:
+            put(UNDO + '/files', last['path'], name, os.stat(last['path']).st_uid)
+        self.send(event='undone')
+
+
+def root():
+    os.umask(0o022)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    pid = None
+    while not pid:
+        time.sleep(0.5)
+        pid = es_pid()
+    time.sleep(3)
+    env = dict(v.split('=', 1) for v in open(f'/proc/{pid}/environ').read().split('\0') if '=' in v)
+    env['LD_PRELOAD'] = ':'.join(p for p in env.get('LD_PRELOAD', '').split(':') if 'es_idle' not in p)
+    env.update({k: v for k, v in os.environ.items() if k.startswith('VOICE_')})
+    screen = subprocess.Popen(['/usr/bin/setpriv', '--reuid', str(SESSION_USER), '--regid', str(SESSION_USER), '--clear-groups',
+                               '--inh-caps=-all', '--no-new-privs', sys.executable, '-B', os.path.abspath(__file__), '--screen'],
+                              env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    lock = threading.Lock()
+
+    def send(**message):
+        with lock:
+            try:
+                screen.stdin.write(json.dumps(message) + '\n')
+                screen.stdin.flush()
+            except OSError:
+                pass
+    worker = Worker(send)
+    if os.path.exists(PENDING):  # the menu was restarted for a change; ask about it now
+        message = json.load(open(PENDING))
+        os.unlink(PENDING)
+        send(**message)
+    try:
+        for line in screen.stdout:
+            m = json.loads(line)
+            if m['do'] == 'change':
+                threading.Thread(target=worker.do, args=(m['text'][:500],), daemon=True).start()
+            elif m['do'] == 'cancel':
+                worker.cancelled = True
+                worker.stop_all()
+            elif m['do'] == 'undo':
+                worker.undo()
+    finally:
+        screen.terminate()
+        worker.stop_all()
+
+
+# --- Microphone and speech ----------------------------------------------------------------------
+
+ROUTE = (('UL9_CH1 ADDA_UL_CH1', '1'), ('UL9_CH2 ADDA_UL_CH2', '1'), ('MISO0_MUX', 'UL1_CH1'), ('MISO1_MUX', 'UL1_CH2'),
+         ('PGA_L_Mux', 'AIN0'), ('PGA_R_Mux', 'AIN2'), ('ADC_L_Mux', 'Left Preamplifier'),
+         ('ADC_R_Mux', 'Right Preamplifier'), ('PGA1 Volume', '4'), ('PGA2 Volume', '4'))
+
+
+def route():
+    """Connects the microphones. They are powered only while something records."""
+    for name, value in ROUTE:
+        subprocess.run(['amixer', '-q', '-c', '0', 'cset', 'name=' + name, value], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class Recorder:
+    def __init__(self):
+        self.data, self.rate, self.process, self.fake = bytearray(), RATE, None, os.environ.get('VOICE_FAKE')
+        if self.fake:  # for tests: a WAV file instead of the microphone
+            with wave.open(self.fake) as w:
+                self.rate, mono = w.getframerate(), array.array('h', w.readframes(w.getnframes()))
+            self.data += bytes(self.rate // 5 * 4) + array.array('h', [v for x in mono for v in (x, x)]).tobytes()
+            return
+        self.process = subprocess.Popen(['arecord', '-q', '-D', 'hw:0,13', '-d', '20', '-t', 'raw', '-f', 'S16_LE', '-r', str(RATE),
+                                         '-c', '2'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.thread = threading.Thread(target=self.pump, daemon=True)
+        self.thread.start()
+
+    def pump(self):
+        while chunk := os.read(self.process.stdout.fileno(), 9600):
+            self.data += chunk
+
+    @property
+    def ready(self):
+        return len(self.data) > self.rate * 4 * 0.15  # it starts with a click
+
+    def stop(self):
+        if self.process:
+            self.process.terminate()
+            self.thread.join(2)
+            self.process.wait(2)
+        left = array.array('h', bytes(self.data[:len(self.data) // 4 * 4]))[0::2][int(self.rate * 0.15):]
+        self.data = bytearray()
+        return left
+
+
+class Speech:
+    """Loads the model while the user speaks and drops it after a while."""
+
+    def __init__(self):
+        self.model, self.used, self.lock = None, 0, threading.Lock()
+
+    def load(self):
+        with self.lock:
+            self.used = time.monotonic()
+            if self.model:
+                return
+            started = time.monotonic()
+            sys.path.insert(0, VOICE + '/py')
+            import sherpa_onnx
+            part = {k: glob.glob(f'{VOICE}/model/{k}*.onnx')[0] for k in ('encoder', 'decoder', 'joiner')}
+            self.model = sherpa_onnx.OfflineRecognizer.from_transducer(**part, tokens=VOICE + '/model/tokens.txt', num_threads=4)
+            log(f'model loaded in {time.monotonic() - started:.1f} s')
+
+    def drop(self, seconds):
+        if self.model and time.monotonic() - self.used > seconds and self.lock.acquire(blocking=False):
+            self.model = None
+            self.lock.release()
+
+    def text(self, samples, rate):
+        self.load()
+        if len(samples) < rate * 0.3:
+            return ''
+        mean = sum(samples) / len(samples)
+        peak = max(abs(v - mean) for v in samples)
+        if peak < 60:
+            return ''
+        gain = min(0.5 / peak, 60 / 32768)
+        with self.lock:
+            stream = self.model.create_stream()
+            stream.accept_waveform(rate, [(v - mean) * gain for v in samples])
+            self.model.decode_stream(stream)
+            return stream.result.text.strip()
+
+
+# --- Screen -----------------------------------------------------------------------------------
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+loader = importlib.machinery.SourceFileLoader('ktr2_settings', '/usr/bin/ktr2-settings')
+
+
+class VisualInfo(ctypes.Structure):
+    _fields_ = [('visual', ctypes.c_void_p), ('id', ctypes.c_ulong), ('screen', ctypes.c_int), ('depth', ctypes.c_int),
+                ('cls', ctypes.c_int), ('r', ctypes.c_ulong), ('g', ctypes.c_ulong), ('b', ctypes.c_ulong),
+                ('size', ctypes.c_int), ('bits', ctypes.c_int)]
+
+
+class KeyEvent(ctypes.Structure):
+    _fields_ = [('type', ctypes.c_int), ('serial', ctypes.c_ulong), ('send', ctypes.c_int), ('display', ctypes.c_void_p),
+                ('window', ctypes.c_ulong), ('root', ctypes.c_ulong), ('sub', ctypes.c_ulong), ('time', ctypes.c_ulong),
+                ('x', ctypes.c_int), ('y', ctypes.c_int), ('xr', ctypes.c_int), ('yr', ctypes.c_int),
+                ('state', ctypes.c_uint), ('code', ctypes.c_uint), ('same', ctypes.c_int), ('pad', ctypes.c_long * 12)]
+
+
+class X:
+    def __init__(self):
+        self.x = ctypes.CDLL('libX11.so.6')
+        self.x.XOpenDisplay.restype = ctypes.c_void_p
+        self.x.XDefaultRootWindow.restype = self.x.XInternAtom.restype = ctypes.c_ulong
+        self.d = ctypes.c_void_p(self.x.XOpenDisplay(None))
+        if not self.d:
+            raise RuntimeError('no X display')
+        self.handler = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda *_: 0)
+        self.x.XSetErrorHandler(self.handler)  # windows may disappear meanwhile
+
+    def argb(self):
+        info = VisualInfo()
+        if not self.x.XMatchVisualInfo(self.d, 0, 32, 4, ctypes.byref(info)):
+            raise RuntimeError('no transparent visual')
+        return info.id
+
+    def overlay(self, window):
+        atom, one = self.x.XInternAtom(self.d, b'GAMESCOPE_EXTERNAL_OVERLAY', 0), ctypes.c_ulong(1)
+        self.x.XChangeProperty(self.d, ctypes.c_ulong(window), ctypes.c_ulong(atom), ctypes.c_ulong(6), 32, 0, ctypes.byref(one), 1)
+        self.x.XSync(self.d, 0)
+
+    def find(self, top, name):
+        r, p, n = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_uint()
+        kids = ctypes.POINTER(ctypes.c_ulong)()
+        if not self.x.XQueryTree(self.d, ctypes.c_ulong(top), ctypes.byref(r), ctypes.byref(p), ctypes.byref(kids), ctypes.byref(n)):
+            return None
+        for w in kids[:n.value]:
+            title = ctypes.c_char_p()
+            if self.x.XFetchName(self.d, ctypes.c_ulong(w), ctypes.byref(title)) and title.value and title.value.startswith(name):
+                return w
+            if found := self.find(w, name):
+                return found
+        return None
+
+    def reload_menu(self):
+        """Sends Ctrl+R, with which ES-DE reloads the theme when DebugMode is on."""
+        root_window = self.x.XDefaultRootWindow(self.d)
+        window = self.find(root_window, b'ES-DE')
+        if not window:
+            log('ES-DE window not found')
+            return False
+        ctrl, r = (self.x.XKeysymToKeycode(self.d, ctypes.c_ulong(k)) & 255 for k in (0xffe3, 0x72))
+        for kind, code, state in ((2, ctrl, 0), (2, r, 4), (3, r, 4), (3, ctrl, 4)):
+            e = KeyEvent(type=kind, send=1, display=self.d, window=window, root=root_window, time=0, state=state, code=code, same=1)
+            self.x.XSendEvent(self.d, ctypes.c_ulong(window), 1, ctypes.c_long(1 if kind == 2 else 2), ctypes.byref(e))
+            self.x.XSync(self.d, 0)
+            time.sleep(0.06)
+        return True
+
+
+KEYS = {0x130: 'a', 0x131: 'b', 0x133: 'x', 139: 'fn'}
+
+
+def screen():
+    K = importlib.util.module_from_spec(importlib.util.spec_from_loader('ktr2_settings', loader))
+    loader.exec_module(K)
+    x = X()
+    W, H, SMALL, NORMAL = 1620, 1080, 39, 51  # an overlay is not scaled up like the menu, so it has the panel's size
+
+    class Bar(K.Display):
+        def __init__(self):
+            os.environ.update(SDL_FRAMEBUFFER_ACCELERATION='0', SDL_VIDEO_X11_WINDOW_VISUALID=str(x.argb()))
+            self.sdl, self.ttf = ctypes.CDLL('libSDL2-2.0.so.0'), ctypes.CDLL('libSDL2_ttf-2.0.so.0')
+            for lib, names in ((self.sdl, 'SDL_CreateWindow SDL_CreateRenderer SDL_CreateTextureFromSurface'),
+                               (self.ttf, 'TTF_OpenFontIndex TTF_RenderUTF8_Blended')):
+                for name in names.split():
+                    getattr(lib, name).restype = ctypes.c_void_p
+            self.sdl.SDL_GetError.restype = ctypes.c_char_p
+            self.ttf.TTF_RenderUTF8_Blended.argtypes = [ctypes.c_void_p, ctypes.c_char_p, K.Color]
+            self.check(self.sdl.SDL_Init(0x20) == 0)
+            self.check(self.ttf.TTF_Init() == 0)
+            self.window = ctypes.c_void_p(self.check(self.sdl.SDL_CreateWindow(b'ktr2-voice', 0, 0, W, H, 0x8 | 0x10)))
+            info = ctypes.create_string_buffer(256)
+            info[0], info[1], info[2] = 2, 0, 5
+            self.check(self.sdl.SDL_GetWindowWMInfo(self.window, info))
+            x.overlay(struct.unpack_from('Q', info, 16)[0])
+            self.renderer = ctypes.c_void_p(self.check(self.sdl.SDL_CreateRenderer(self.window, -1, 1)))
+            self.fonts = {s: ctypes.c_void_p(self.check(self.ttf.TTF_OpenFontIndex(K.FONT.encode(), s, K.FONT_INDEX)))
+                          for s in (SMALL, NORMAL)}
+            self.cache, self.visible = {}, False
+
+        def visibility(self, on):
+            if on != self.visible:
+                if not on:  # gamescope keeps showing the last picture of a hidden overlay
+                    for _ in range(2):
+                        self.sdl.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 0)
+                        self.sdl.SDL_RenderClear(self.renderer)
+                        self.show()
+                        time.sleep(0.05)
+                (self.sdl.SDL_ShowWindow if on else self.sdl.SDL_HideWindow)(self.window)
+                self.visible = on
+
+        def lines(self, text, width, most):
+            """Breaks text at any character, but keeps Latin words together."""
+            out, line = [], ''
+            for piece in re.findall(r'[!-~]+ ?|.', text.replace('\n', ' ')):
+                if line and piece not in '。，、！？：；”）' and self.texture(line + piece, NORMAL, K.TEXT)[1] > width:
+                    out.append(line)
+                    line = piece.lstrip()
+                else:
+                    line += piece
+            out.append(line)
+            if len(out) > most:
+                out = out[:most]
+                out[-1] = out[-1][:-1] + '…'
+            return out
+
+        def panel(self, title, text, hint, color=None):
+            lines = self.lines(text, W - 180, 3) if text else []
+            h = 177 + 69 * len(lines)
+            top = H - h
+            self.sdl.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 0)
+            self.sdl.SDL_RenderClear(self.renderer)
+            self.box(0, top, W, h, K.BACKGROUND)
+            self.box(0, top, W, 6, color or K.SELECTED)
+            self.text(title, 90, top + 63, SMALL if lines else NORMAL, K.DIM if lines else K.TEXT, width=W - 180)
+            for i, line in enumerate(lines):
+                self.text(line, 90, top + 132 + 69 * i, NORMAL, width=W - 180)
+            self.text(hint, 90, H - 48, SMALL, K.DIM, width=W - 120)
+            self.show()
+
+    bar, speech, events = Bar(), Speech(), os.pipe()
+    test_pad = os.environ.get('VOICE_PAD')  # a FIFO with input events; a grabbed controller takes no injected ones
+    pad = os.open(test_pad or '/dev/input/controller', (os.O_RDWR if test_pad else os.O_RDONLY) | os.O_NONBLOCK)
+    threading.Thread(target=route, daemon=True).start()
+    S = dict(mode='idle', text='', since=0.0, pending=False)
+    said = os.environ.get('VOICE_SAID')  # for tests: a file with the text instead of recognition
+    held, results, recorder, grabbed, drawn = set(), [], None, False, None
+    log('ready')
+
+    def tell(**message):
+        sys.stdout.write(json.dumps(message) + '\n')
+        sys.stdout.flush()
+
+    def go(mode, text=''):
+        S.update(mode=mode, text=text, since=time.monotonic())
+
+    def later(mode, text=''):  # from another thread
+        results.append((mode, text))
+        os.write(events[1], b'.')
+
+    def in_menu():
+        pid = es_pid()
+        if not pid:
+            return False
+        for p in glob.glob('/proc/[0-9]*/stat'):
+            try:
+                if int(open(p).read().rsplit(')', 1)[1].split()[1]) == pid:
+                    return False  # a game or ktr2-settings
+            except (OSError, ValueError):
+                pass
+        return True
+
+    def recognise(samples, rate):
+        try:
+            started = time.monotonic()
+            text = speech.text(samples, rate) if not said else open(said).read().strip()
+            log(f'recognised in {time.monotonic() - started:.2f} s')  # not what was said
+            later('confirm' if text else 'note', text or 'Nothing heard. Hold Fn and try again')
+        except Exception as error:
+            log(repr(error))
+            later('note', 'Speech recognition failed')
+
+    def press(key):
+        nonlocal recorder
+        mode = S['mode']
+        if key == 'fn' and mode in ('idle', 'confirm', 'note', 'review', 'look'):
+            if mode == 'idle' and not in_menu():
+                return
+            S['before'] = (mode, S['text'])
+            recorder = Recorder()
+            threading.Thread(target=speech.load, daemon=True).start()
+            go('listen')
+        elif mode == 'confirm' and key == 'a':
+            S['pending'] = False
+            tell(do='change', text=S['text'])
+            go('work', S['text'])
+        elif mode == 'confirm' and key == 'b':
+            go('idle')
+        elif mode == 'work' and key == 'b':
+            tell(do='cancel')
+        elif mode == 'review' and key == 'a':
+            S['pending'] = False
+            go('note', 'Kept')
+        elif mode == 'review' and key == 'b' and S['pending']:
+            S['pending'] = False
+            tell(do='undo')
+        elif mode == 'review' and key == 'x' and S['pending']:
+            go('look', S['text'])
+        elif mode == 'note':
+            go('idle')
+
+    def release(key):
+        nonlocal recorder
+        if key == 'fn' and S['mode'] == 'listen':
+            short = time.monotonic() - S['since'] < 0.4
+            if not short:
+                time.sleep(0.2)  # the end of the last word
+            rate, samples = recorder.rate, recorder.stop()
+            recorder = None
+            if short:  # a tap brings the question back after looking around
+                mode, text = S['before']
+                go('review' if mode == 'look' else mode, text)
+            else:
+                go('hear')
+                threading.Thread(target=recognise, args=(samples, rate), daemon=True).start()
+
+    def draw():
+        m, t, tail = S['mode'], S['text'], '     B: Undo     X: Look around'
+        if m == 'listen':
+            if recorder.ready:
+                bar.panel('Speak now…', '', 'Release Fn when done', (210, 60, 60))
+            else:
+                bar.panel('Getting ready…', '', 'Keep holding Fn')
+        elif m == 'hear':
+            bar.panel('Recognizing…', '', '')
+        elif m == 'confirm':
+            bar.panel('Heard:', t, 'A: Go     B: Cancel     Hold Fn: Say again')
+        elif m == 'work':
+            bar.panel(f'Working… {int(time.monotonic() - S["since"])} s', t, 'B: Cancel')
+        elif m == 'review':
+            bar.panel('Done' if S['pending'] else 'Answer', t, 'A: Keep' + tail if S['pending'] else 'A: OK', (70, 170, 100))
+        elif m == 'restart':
+            bar.panel('Switching. The menu restarts for a few seconds…', t, '')
+        elif m == 'note':
+            bar.panel(t, '', '')
+
+    while True:
+        ready = select.select([pad, 0, events[0]], [], [], 0.05 if S['mode'] == 'listen' else 0.5)[0]
+        if pad in ready:
+            try:
+                data = os.read(pad, 24 * 64)
+            except BlockingIOError:
+                data = b''
+            for _, _, kind, code, value in struct.iter_unpack('llHHi', data):
+                if kind != 1 or value == 2:
+                    continue
+                (held.add if value else held.discard)(code)
+                if code in KEYS:
+                    (press if value else release)(KEYS[code])
+        if events[0] in ready:
+            os.read(events[0], 64)
+            while results:
+                go(*results.pop(0))
+        if 0 in ready:
+            line = sys.stdin.readline()
+            if not line:
+                return
+            m = json.loads(line)
+            if m['event'] == 'done':
+                S['pending'] = m['changed']
+                if m['changed'] and S['mode'] == 'work':
+                    x.reload_menu()
+                go('review', m['text'])
+            elif m['event'] == 'restart':
+                go('restart', m['text'])
+            elif m['event'] == 'undone':
+                x.reload_menu()
+                go('note', 'Undone')
+            else:
+                go('note', m['text'])
+        now = time.monotonic()
+        if S['mode'] == 'listen' and now - S['since'] > 18:
+            release('fn')
+        if S['mode'] == 'note' and now - S['since'] > 3:
+            go('idle')
+        show = S['mode'] not in ('idle', 'look') and not (S['mode'] == 'listen' and now - S['since'] < 0.25)
+        # The menu gets no buttons while the bar is shown, nor the release of the one that closed it.
+        if show != grabbed and (show or not held):
+            try:
+                if not test_pad:
+                    fcntl.ioctl(pad, 0x40044590, int(show))
+                grabbed = show
+            except OSError as error:
+                log(repr(error))
+        key = show and (S['mode'], S['text'], S['pending'], recorder.ready if recorder else 0, int(now - S['since']) if S['mode'] == 'work' else 0)
+        if key != drawn:
+            if show:
+                bar.visibility(True)
+                draw()
+            else:
+                bar.visibility(False)
+            drawn = key
+        bar.sdl.SDL_PumpEvents()
+        speech.used = now if S['mode'] in ('listen', 'hear') else speech.used
+        speech.drop(300)
+
+
+if __name__ == '__main__':
+    if '--restart' in sys.argv:
+        restart(json.loads(sys.argv[-1]))
+    else:
+        screen() if '--screen' in sys.argv else root()
