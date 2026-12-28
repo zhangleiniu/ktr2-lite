@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Settings for the lite session, used with the gamepad: Wi-Fi, brightness, volume and copying games.
+"""Settings for the lite session, used with the gamepad: Wi-Fi, brightness, volume, copying games, and their names and covers.
 
 ES-DE starts it like a game. It draws with SDL2 through ctypes and calls nmcli and wpctl.
 WirePlumber keeps the volume itself; ktr2-game-mode restores the brightness from BRIGHTNESS_FILE.
@@ -159,6 +159,24 @@ def password_problem(security, password):
         if not (8 <= len(password) <= 63 or re.fullmatch('[0-9a-fA-F]{64}', password)):
             return 'The password has 8 to 63 characters'
     return None if password else 'Enter the password'
+
+
+def find_names():
+    """Returns a message."""
+    ok, text = run('python3', '-B', str(SHARE / 'game_names.py'), os.environ.get('HOME', '/'), 'prepare', timeout=900)
+    result = re.search(r'(\d+) names, (\d+) covers, not found: (.*)', text)
+    if not ok or not result:
+        return 'No internet connection, or the lists cannot be read. The games work without them.'
+    missing = result[3].count("', '") + 1 if result[3] != '[]' else 0
+    return f'New: {result[1]} names, {result[2]} covers.' + (f' Not found for {missing} games.' if missing else '')
+
+
+def restart_menu():
+    """ES-DE reads its lists and the folders with games only when it starts; the session starts it again."""
+    ok, pid = run('pgrep', '-x', 'es-de')
+    if ok:
+        subprocess.Popen(['/bin/sh', '-c', 'sleep 0.5; kill -TERM "$1"; for i in $(seq 50); do sleep 0.1; '
+                          'kill -0 "$1" 2>/dev/null || exit; done; kill -KILL "$1"', 'sh', pid.split()[0]], start_new_session=True)
 
 
 # --- Drawing ----------------------------------------------------------------------------------
@@ -342,18 +360,24 @@ class Main(Screen):
     @property
     def hint(self):
         return ('A  Open     B  Exit', 'Left / Right  Change     B  Exit',
-                'Left / Right  Change     A  Mute     B  Exit', 'A  Open     B  Exit')[self.row]
+                'Left / Right  Change     A  Mute     B  Exit', 'A  Open     B  Exit', 'A  Start     B  Exit')[self.row]
 
     def find_network(self):
         def done(result):
             self.network = result
         self.app.start(lambda: next((n['ssid'] for n in networks(False)[0] or [] if n['active']), 'Not connected'), done)
 
+    def find_names(self):
+        def done(result):
+            self.message = result
+            self.app.reload = True
+        self.app.start(find_names, done, 'Looking up names and covers ...')
+
     def refresh(self):
         self.brightness, self.volume = get_brightness(), get_volume()  # the volume keys work here too
 
     def press(self, name):
-        self.move(name, 4)
+        self.move(name, 5)
         direction = {'left': -1, 'right': 1}.get(name)
         if name == 'b':
             self.app.pop()
@@ -361,6 +385,8 @@ class Main(Screen):
             self.app.push(Wifi(self.app))
         elif self.row == 3 and name == 'a':
             self.app.push(Transfer(self.app))
+        elif self.row == 4 and name == 'a':
+            self.find_names()
         elif self.row == 1 and direction and self.brightness is not None:
             self.message = set_brightness(step(self.brightness, direction, 5)) or ''
         elif self.row == 2 and self.volume:
@@ -383,6 +409,7 @@ class Main(Screen):
         self.slider(d, 1, 'Brightness', b, 'Unavailable' if b is None else f'{b} %')
         self.slider(d, 2, 'Volume', v and v[0], 'Unavailable' if not v else 'Muted' if v[1] else f'{v[0]} %')
         self.draw_row(d, 3, self.row == 3, 'Copy games', 'over Wi-Fi')
+        self.draw_row(d, 4, self.row == 4, 'Names and covers', 'for new games')
 
 
 class Transfer(Screen):
@@ -403,8 +430,11 @@ class Transfer(Screen):
 
     def press(self, name):
         if name == 'b':
+            changed = self.server and self.server.changed
             self.close()
             self.app.pop()
+            if changed:
+                self.app.stack[-1].find_names()
 
     def close(self):
         if self.server:
@@ -602,6 +632,7 @@ class App:
     def __init__(self, display, source):
         self.display, self.input, self.results = display, source, queue.Queue()
         self.stack, self.busy, self.next_refresh = [], None, 0
+        self.reload = False  # restart ES-DE at the end
         self.push(Main(self))
 
     def push(self, screen):
@@ -677,7 +708,10 @@ class App:
 
 def main():
     display = Display()
-    App(display, Input(display.sdl)).loop()
+    app = App(display, Input(display.sdl))
+    app.loop()
+    if app.reload:
+        restart_menu()
 
 
 if __name__ == '__main__':

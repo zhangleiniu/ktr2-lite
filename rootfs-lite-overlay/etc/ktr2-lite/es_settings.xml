@@ -4,3 +4,4 @@
 <string name="ApplicationUpdaterFrequency" value="never" />
 <string name="QuitShortcut" value="disabled" />
 <bool name="ShowQuitMenu" value="true" />
+<string name="CollectionSystemsAuto" value="recent" />

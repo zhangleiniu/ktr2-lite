@@ -43,7 +43,10 @@ game folder:
   D-pad, because games without stick support would otherwise ignore it. If an old game does not accept the
   DualShock, change it in RetroArch's menu under Controls and save a game remap file.
 
-Wii games differ in how the remote is held and have no mapping of ours yet.
+- `wii.rmp`: Wii games see a remote with Nunchuk. A and B are the buttons with those letters, X is C, Y is Z, L1 and R1
+  are - and +, Start and Select are 1 and 2. The left stick is the Nunchuk's, the right stick points, R2 shakes the remote and L2 the Nunchuk.
+- Some Wii games get a remap file of their own from `game_names.py`, by their product code: a remote held sideways
+  (A is 2, B and X are 1, R2 shakes) or a Classic Controller. See `WII` there for the list. Only Kirby's Epic Yarn and Muramasa were tried.
 
 ## Changing defaults
 

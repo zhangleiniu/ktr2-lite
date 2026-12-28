@@ -8,7 +8,7 @@ No Android, no desktop, no account.
 
 - From the power button to a usable menu in about 23 seconds (estimated, see [Performance](docs/PERFORMANCE.md))
 - Emulators for 25 systems, already set up for the KT-R2's buttons
-- Copy games over Wi-Fi from any browser
+- Copy games over Wi-Fi from any browser, with names and covers found automatically
 - Suspend with the power button
 - Wi-Fi, brightness and volume settings that work with the gamepad
 - A read-only system: games, saves and settings are kept in a separate area and survive an update
@@ -31,7 +31,11 @@ ktr2-lite comes without games and BIOS files. Use copies of games that you own.
 2. Go back and open **Copy games**. The screen shows an address and a code.
 3. Open the address on a computer or phone in the same network, enter the code, choose a system and drop the
    files.
-4. Leave Settings, press **Start** and choose **Utilities > Rescan ROM directory**.
+4. Go back when all files are copied. The handheld then looks up a Chinese and an English name and a cover for each new game,
+   which needs internet, and shows the games when you leave Settings.
+
+Files may have any name: games for GBA, GameCube, Wii, PlayStation, PlayStation 2 and PSP are recognized by the code inside them.
+**Names and covers** in Settings does the same for games copied in another way.
 
 ## Buttons
 

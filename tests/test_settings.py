@@ -157,13 +157,25 @@ class Navigation(unittest.TestCase):
         self.assertEqual(self.app.stack, [])
 
     def test_copy_games(self):
-        self.press('b', 'up', 'a')
+        self.press('b', 'up', 'up', 'a')
         screen = self.app.stack[-1]
         self.assertIsInstance(screen, settings.Transfer)
         self.press('b')
         self.assertIsInstance(self.app.stack[-1], settings.Main)
         if screen.server:
             self.assertEqual(screen.server.socket.fileno(), -1)
+        self.assertFalse(self.app.reload)
+
+    def test_names_and_covers(self):
+        with mock.patch.object(settings, 'run', return_value=(True, "x\n3 names, 2 covers, not found: ['a', 'b']\n")):
+            self.assertEqual(settings.find_names(), 'New: 3 names, 2 covers. Not found for 2 games.')
+        with mock.patch.object(settings, 'run', return_value=(False, 'x')):
+            self.assertIn('No internet', settings.find_names())
+        with mock.patch.object(settings, 'find_names', return_value='New'):
+            self.press('b', 'up', 'a')
+            self.settle()
+        self.assertTrue(self.app.reload)
+        self.assertEqual(self.app.stack[-1].message, 'New')
 
 
 if __name__ == '__main__':

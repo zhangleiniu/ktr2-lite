@@ -37,8 +37,8 @@ LOGIN = '''<form method="post" action="/login"><p>Code shown on the handheld:
 MAIN = '''<p><label>System: <select id="target">OPTIONS</select></label> <small id="free"></small></p>
 <div id="drop">Drop files here, or <input type="file" id="files" multiple></div><ul id="queue"></ul>
 <h2>On the handheld</h2><ul id="list"></ul>
-<p><small>Keep the "Copy games" screen open until all files are finished. Then choose Utilities &gt; Rescan ROM directory
-in the main menu (Start) to show new games.</small></p><script>
+<p><small>Keep the "Copy games" screen open until all files are finished. When you leave it, the handheld looks up names and
+covers. Discs named "Game (Disc 1)", "Game (Disc 2)" become one game.</small></p><script>
 const $=i=>document.getElementById(i),size=n=>n>1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB';
 const url=n=>'/files/'+$('target').value+(n?'/'+encodeURIComponent(n):'');let work=Promise.resolve();
 function item(list,text){const e=document.createElement('li');e.textContent=text;$(list).append(e);return e}
@@ -168,7 +168,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 file.flush()
                 os.fsync(file.fileno())
             part.replace(folder / name)
-            self.server.status = f'Received {name}'
+            self.server.status, self.server.changed = f'Received {name}', True
         except BaseException:
             self.server.status = f'Failed: {name}'
             raise
@@ -179,6 +179,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def delete(self):
         folder, name = self.place()
         (folder / name).unlink(missing_ok=True)
+        self.server.changed = True
         self.answer(200)
 
 
@@ -187,7 +188,7 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, home, port=PORT):
         super().__init__(('', port), Handler)
-        self.home, self.status = Path(home), 'Waiting for files'
+        self.home, self.status, self.changed = Path(home), 'Waiting for files', False
         self.code, self.session, self.wrong = f'{secrets.randbelow(10 ** 6):06}', secrets.token_hex(16), 0
         threading.Thread(target=self.serve_forever, daemon=True).start()
 

@@ -144,7 +144,7 @@ The next `install-root` removes it.
 
 `tools/device/ktr2.py` logs in as root over USB. It reads the password from the file named by
 `KTR2_PASSWORD_FILE`, or from `private/root-password.txt`, which git ignores. It exits with the
-status of the remote command.
+status of the remote command. Only one command can use the console at a time.
 
 ```sh
 tools/device/ktr2.py exec 'uname -r'
@@ -173,7 +173,7 @@ cd tools/on-device
 | `on-device/shot.sh` | Capture the panel | No |
 | `on-device/steady.sh` | Sample the frame rate in test games | Changes the RetroArch settings, then restores them |
 | `on-device/fetch-test-roms.sh` | Download homebrew for testing | ROM folders |
-| `on-device/game-names.sh` | Show games with a Chinese and an English name; see the script for its uploads | With `MODE=write`: the game lists of ES-DE, with a backup, and restarts ES-DE |
+| `on-device/game-names.sh` | Give new games a Chinese and an English name and a cover, as "Names and covers" in `ktr2-settings` does | With `MODE=write`: the covers and game lists of ES-DE, which it restarts |
 | `on-device/build-init.sh` | Prepare an `init_boot_a` image file with a compiled `init` | No partition is written |
 | `build/build-lite-root.sh` | Build the root file system | Runs on the computer |
 | `build/build-image.sh` | Make the image to flash | Runs on the computer |
@@ -193,6 +193,10 @@ macOS. The other
 ```sh
 tests/run.sh    # ktr2.py against a simulated handheld, the writer, ktr2-storage, ktr2-lite-config, and ktr2-settings
 ```
+
+**Games on several discs:** `game_names.py` turns `Game (Disc 1).cue`, `Game (Disc 2).cue` and so on into one entry. The discs go
+into a folder with an empty `noload.txt`, which hides it in ES-DE, next to an `.m3u` with one path per disc. Games with saves
+are not moved, because saves are found by file name. A `.cue` that lists all discs as tracks of one disc does not work.
 
 `ktr2.py deploy-lite` is enough after a change to `ktr2-settings`; it does not install packages.
 
