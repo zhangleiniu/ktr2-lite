@@ -158,6 +158,33 @@ cd tools/on-device
 ../device/ktr2.py run shot.sh --upload scanout.py --out ../../out
 ```
 
+## Playing a game for a test
+
+`ktr2.py play` starts a game directly and plays it step by step. Use it instead of scripts with a fixed list of keys: those
+go on when a dialog looks different than expected or the game has ended, and then open the wrong menus.
+
+```sh
+tools/device/ktr2.py play start gba/golden        # part of the name; several matches are listed, none is started
+tools/device/ktr2.py play do start change10       # press Start, then wait for another picture, at most 10 s
+tools/device/ktr2.py play do left                 # select "yes", look at the picture, and only then:
+tools/device/ktr2.py play do b wait2
+tools/device/ktr2.py play save field              # keep this place; later: play start "gba/Golden Sun.gba" load=field
+tools/device/ktr2.py play fps 10
+tools/device/ktr2.py play stop
+```
+
+- **Look at the picture of each step before the next one.** Its path is printed; do not open it in parallel with the command.
+  The game is paused in between, so there is no hurry.
+- In a dialog, move the cursor in one step and confirm in the next. The default is often "no".
+- `NOTHING CHANGED`, `SAME SCREEN` and `THE SCREEN IS EMPTY` are printed when a key had no effect, the game goes in circles, or it
+  is loading. On `SAME SCREEN`, compare the wording of the dialogs: two of them can differ in one line only.
+- Which button confirms depends on the game: Japanese PlayStation games use `b` (circle). See [CONTROLS.md](CONTROLS.md).
+- Save a place as soon as a game is where the test begins, and start from there the next time.
+- Keys are only sent while the test game runs. `play menu KEY...` is for ES-DE and the handheld settings. Both refuse while
+  the owner plays. A test game ends after 15 minutes without a command.
+- Saves, states and memory cards of tests are in `~/.cache/ktr2-play/`, apart from the owner's. The caches and settings of the cores are shared.
+- After a test, ES-DE is restarted, not resumed: it would act on all the keys that were pressed in the game.
+
 ## Tools
 
 | Command | Purpose | Changes the device |
@@ -169,6 +196,7 @@ cd tools/on-device
 | `ktr2.py deploy-es-de` | Compile ES-DE with our patches, install it over Wi-Fi and restart the menu; `--official` goes back | Trial root |
 | `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
 | `ktr2.py deploy-boostd`, `deploy-inputd`, `deploy-powerbuttond` | Compile the daemon on the computer and install it, with backup | Base system |
+| `ktr2.py play` | Start a game and play it step by step, see [above](#playing-a-game-for-a-test) | Restarts ES-DE; own saves |
 | `ktr2.py boot-watch` | Read the console during a boot | No |
 | `ktr2.py reboot-report` | Reboot and print the boot timeline | Reboots |
 | `on-device/export-state.sh` | List packages, unpackaged files and hashes | No |

@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import termios
 import threading
 import time
@@ -373,6 +374,29 @@ def show(result):
     return status
 
 
+def play(words, port=None):
+    """Runs tools/on-device/play.py and saves its picture to out/play/."""
+    waits = sum(float(w) for word in words for w in re.findall(r'(?:wait|change)([\d.]+)', word))
+    waits += float(words[1]) if words[0] == 'fps' and len(words) > 1 else 0
+    if words[0] == 'start':  # an old picture must not be taken for a new one
+        for old in (REPO / 'out/play').glob('step-*.jpg'):
+            old.unlink()
+    script = 'python3 -B /run/ktr2/tools/play.py ' + shlex.join(words)
+    with tempfile.NamedTemporaryFile('w', suffix='.sh') as file:
+        file.write(script)
+        file.flush()
+        for attempt in range(20):
+            try:
+                output, status = run_script(file.name, [ON_DEVICE / f for f in ('play.py', 'pad.py', 'scanout.py')],
+                                            out_dir=REPO / 'out/play', timeout=75 + waits, port=port)
+                break
+            except BlockingIOError:  # another command uses the console
+                if attempt == 19:
+                    raise
+                time.sleep(1)
+    return re.sub(r'\[(step-\d+\.jpg)\]', lambda m: f'picture: {REPO / "out/play" / m[1]}', output), status
+
+
 def variable(text):
     name, equals, value = text.partition('=')
     if not equals or not re.fullmatch(r'[A-Za-z_]\w*', name):
@@ -398,6 +422,8 @@ def main(arguments=None):
                    help='shell variable for the script; repeatable')
     c.add_argument('--out', metavar='DIR', help='save the files that the script returns here')
     c.add_argument('--timeout', type=float, default=60)
+    c = add('play', 'start a game and play it step by step, with a picture after each step; "play help" lists the commands')
+    c.add_argument('words', nargs='+', metavar='command')
     c = add('deploy-es-de', 'compile ES-DE with our patches in the build container and install it over Wi-Fi into the trial root')
     c.add_argument('--official', action='store_true', help='go back to the official program')
     add('deploy-lite', 'install rootfs-lite-overlay/ into the trial root, or into the system if there is none')
@@ -423,6 +449,8 @@ def main(arguments=None):
             return show(execute(a.command, a.timeout, a.port))
         if a.action == 'run':
             return show(run_script(a.script, a.upload, dict(a.var), a.out, a.timeout, a.port))
+        if a.action == 'play':
+            return show(play(a.words, a.port))
         if a.action == 'deploy-lite':
             return show(deploy_lite(a.port))
         if a.action == 'deploy-base':

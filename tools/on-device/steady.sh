@@ -16,7 +16,7 @@ T
  echo "FILE:$1.jpg:$(base64 -w0 /tmp/k.jpg):END"; rm -f /tmp/k[123].* /tmp/f.png /tmp/k.jpg
  python3 /run/ktr2/tools/pad.py menu+wait0.3+start; sleep 1.5; pgrep -f '^retroarch ' >/dev/null && { echo "$1 still running"; pkill -TERM -f '^retroarch '; sleep 1; } # not -x: PPSSPP renames the process
 }
-e=$(pgrep -x es-de); kill -STOP $e; trap "kill -CONT $e" EXIT # ES-DE itself pauses when it launches a game
+e=$(pgrep -x es-de); kill -STOP $e; trap "kill -KILL $e" EXIT # the session starts it again; after SIGCONT it would act on the keys pressed in the games
 case " ${GAMES:-snes psp dc} " in *" snes "*) g snes snes9x "$H/ROMs/snes/Super Boss Gaiden (Japan).zip";; esac
 case " ${GAMES:-snes psp dc} " in *" psp "*) g psp ppsspp "$H/ROMs/psp/cube.elf";; esac
 case " ${GAMES:-snes psp dc} " in *" dc "*) g dc flycast "$H/ROMs/dreamcast/240pSuite.cdi";; esac
