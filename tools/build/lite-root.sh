@@ -175,7 +175,10 @@ find . -type f ! -path ./etc/ktr2-local-login | while read -r f; do # that file 
 done
 done
 cd /
-python3 /repo/tools/build/es_systems.py "$L/es-de/usr/share/es-de/resources/systems/linux/es_systems.xml" \
+# ES-DE for ARM64 reads linuxarm/, not linux/, and their default emulators differ.
+systems=systems/linuxarm/es_systems.xml
+grep -qF ":/$systems" "$L/es-de/usr/bin/es-de" || { echo "ES-DE does not read $systems"; exit 1; }
+python3 /repo/tools/build/es_systems.py "$L/es-de/usr/share/es-de/resources/$systems" \
     "$L/cores" "$R/etc/ktr2-lite/es_systems.xml" > /out/es-systems.txt
 # Factory modules from the owner's device, see docs/DEVELOPMENT.md.
 for m in mmqos-mt6878 sec-rng; do
