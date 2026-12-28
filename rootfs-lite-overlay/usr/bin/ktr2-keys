@@ -319,15 +319,16 @@ def panel(x):
             self.sdl.SDL_SetRenderDrawColor(self.renderer, *color)
             self.sdl.SDL_RenderClear(self.renderer)
 
-        def hide(self):
+        def close(self):
+            """Removes the window. Only hidden, it still slowed the game behind it to 20 instead of 60 fps."""
             if self.visible:
                 for _ in range(2):  # gamescope keeps showing the last picture of a hidden overlay
                     self.fill(0, 0, 0, 0)
                     self.show()
                     time.sleep(0.05)
-                self.sdl.SDL_HideWindow(self.window)
-                self.visible = False
-            self.sdl.SDL_PumpEvents()
+            self.sdl.SDL_DestroyRenderer(self.renderer)
+            self.sdl.SDL_DestroyWindow(self.window)
+            self.sdl.SDL_Quit()  # also closes the connection to the display; the next Panel opens a new one
 
         def circle(self, cx, cy, r, color):
             self.rounded(cx - r, cy - r, 2 * r, 2 * r, r, color)
@@ -466,6 +467,11 @@ class Viewer:
         self.window = self.window or panel(self.connect())
         self.window.paint(self.title, self.info, mode)
 
+    def hide(self):
+        if self.window:
+            self.window.close()
+            self.window = None
+
     def connect(self):
         self.x = self.x or X()
         return self.x
@@ -495,7 +501,7 @@ class Viewer:
         leave = False
         try:
             leave = self.ask('open', ('a', 'b', 'x'))
-            self.window.hide()
+            self.hide()
         finally:
             signal_game(signal.SIGCONT)
         if leave:
@@ -512,7 +518,7 @@ class Viewer:
                 ready = time.monotonic() + 0.8
             if ready and time.monotonic() > max(ready, begin + least):
                 break
-        self.window.hide()
+        self.hide()
 
     def watch(self, es):
         while os.path.exists(f'/proc/{es}'):
@@ -574,7 +580,7 @@ def show(game):
         match = re.search(r'<path>\./' + re.escape(stem) + r'</path>\s*<name>(.*?)</name>', listing.read_text(encoding='utf-8'))
         viewer.title = match[1] if match else Path(stem).stem
     leave = viewer.ask('open', ('a', 'b', 'x'))
-    viewer.window.hide()
+    viewer.hide()
     return 3 if leave else 0
 
 

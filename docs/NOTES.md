@@ -160,6 +160,10 @@ only the look of the menu, and it is experimental: there is no simple installati
 - The bar is an X window with the property `GAMESCOPE_EXTERNAL_OVERLAY`, 1620x1080 because gamescope does not scale it. gamescope
   keeps showing the last picture of an overlay that is hidden, so an empty picture is drawn first.
 - `ktr2-keys` uses the same kind of window. gamescope mixes light linearly, so a black of 85 % over a white game still looks grey; 94 % is used.
+- **A hidden overlay window still slows the game behind it.** After `ktr2-keys` had shown the buttons and hidden its window, a game started from
+  ES-DE's menu ran at 20.0 instead of 59.5 fps, and two thirds of its sound were missing. Ending `ktr2-keys` cured it at once, so it now destroys
+  the window. `ktr2.py play` does not start `ktr2-keys` and did not show the fault: measure games started from the menu, too. In the first
+  seconds after closing Fn + X there were 8 short gaps in 4 s of sound, later none.
 - ES-DE reloads the theme on Ctrl+R if `DebugMode` is on in its settings; `XSendEvent` is enough. This also makes its log longer.
 - ES-DE ignores a signal to quit while a program it started holds the program's output open. So `ktr2-settings` starts the helper that
   restarts ES-DE without it; otherwise the restart took 8 instead of 3 s.
