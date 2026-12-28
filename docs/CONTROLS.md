@@ -1,8 +1,12 @@
 # Controls
 
+![The buttons and their shortcuts](images/controls.svg)
+
 Every emulator is a RetroArch core, so SDL's mapping and RetroArch are enough; no mapping tool such as
 AntiMicroX is needed. Key codes were measured on the device; the owner reported the positions
 and found Fn on the left by trying it (December 27); Select at the top left follows from that.
+
+L1 and R1 are the long outer shoulder buttons, L2 and R2 the small ones next to them, closer to the screen.
 
 ## Function buttons
 

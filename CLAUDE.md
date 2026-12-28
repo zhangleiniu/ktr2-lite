@@ -1,6 +1,6 @@
 # ktr2-lite working rules
 
-A lightweight emulation system for the KT-R2 / Q10 handheld. Read
+A lightweight emulation system for the KT-R2 handheld. Read
 [docs/ROADMAP.md](docs/ROADMAP.md) for the current state and next steps, and
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the tools. Update the roadmap before
 ending a session.

@@ -9,7 +9,7 @@ Development happens on macOS or Linux. Windows is only needed for flashing.
 - The `.mjs` tools need Node.js 18 or later.
 
 Read the safety rules in [CLAUDE.md](../CLAUDE.md) before using a tool that changes the device.
-Plans and findings are in [ROADMAP.md](ROADMAP.md).
+Plans are in [ROADMAP.md](ROADMAP.md), findings in [NOTES.md](NOTES.md).
 
 ## Building the system
 
@@ -55,7 +55,18 @@ tools/device/ktr2.py flash-userdata --write    # ERASES the installed system, wr
 
 The writer runs from the data area, writes only the first 4 GiB of `userdata`, and compares the result
 with the storage before it restarts. If the device does not start afterwards, it can only be repaired
-with fastboot or SP Flash Tool; see the notes in [ROADMAP.md](ROADMAP.md#flashing-notes).
+with fastboot or SP Flash Tool; see [NOTES.md](NOTES.md#flashing-notes).
+
+### Making a release
+
+```sh
+tools/build/build-release.sh
+```
+
+It builds everything and writes the files to publish to `out/release/`: `userdata.simg` without a password and with the
+USB console disabled, `init_boot_a.img`, `flash.ps1` and `SHA256SUMS`. The factory modules are left out;
+`ktr2-factory-modules` copies them from the device's own `vendor_boot_a` at the first start.
+[INSTALL.md](INSTALL.md) describes the installation. Do not publish anything from `out/image/`.
 
 ### Layout on the device
 
@@ -151,6 +162,9 @@ cd tools/on-device
 | `on-device/build-init.sh` | Prepare an `init_boot_a` image file with a compiled `init` | No partition is written |
 | `build/build-lite-root.sh` | Build the root file system | Runs on the computer |
 | `build/build-image.sh` | Make the image to flash | Runs on the computer |
+| `build/build-init-boot.sh` | Make the `init_boot_a` image with the faster `init` | Runs on the computer |
+| `build/build-release.sh` | Make the files of a release | Runs on the computer |
+| `flash/flash.ps1` | Install a release from Windows | `boot_a`, `init_boot_a` and `userdata` |
 | `build/compile.sh` | Compile `ktr2-boostd`, `ktr2-inputd`, `ktr2-powerbuttond`, or `init` with its tests | Runs on the computer |
 | `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the computer |
 | `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |

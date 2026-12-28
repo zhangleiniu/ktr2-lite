@@ -1,5 +1,5 @@
 ktr2-lite
-A lightweight emulation system for the KT-R2 / Q10, derived from
+A lightweight emulation system for the KT-R2, derived from
 KTR2-Linux (https://github.com/zhangleiniu/KTR2-Linux), itself a modified version of
 KTR2-Q10-Steam-Linux (https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux).
 

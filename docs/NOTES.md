@@ -1,0 +1,97 @@
+# Technical notes
+
+Findings from the development on one device, measured unless marked otherwise. "Owner" is the owner of
+that device. Useful for changing the system or for porting to similar MediaTek handhelds.
+
+- **Each wake-up switched the speaker amplifiers on, off and on again within 0.5 to 0.8 s** (measured with the
+  kernel's `asoc` trace events). `ktr2-powerbuttond` restored a route of its own, which `ktr2-volumed`
+  then replaced. Now only `ktr2-volumed` restores the sound, with the amplifiers last: one switch-on per
+  wake-up, about 55 ms after the DAC. Traced in the light sleep used with USB; the owner then heard no
+  pops. The fault came with the base release. With headphones the route, gain and amplifier state are the
+  same before and after a light sleep.
+- **Sleep paused only Steam and Wine programs,** so ES-DE and emulators ran on in the light sleep used with USB.
+  `ktr2-powerbuttond` now stops them too. Measured there with a GBA game: no CPU time while asleep, then
+  on from the same place at 60 fps. The owner then tested sleep in use and reported no faults (December 27).
+- **Clocks, governors, fan, Wi-Fi power saving and brightness are also set by several programs,** but were the
+  same before and after a light sleep with ES-DE (December 27). Only `Xwayland` differed:
+  `ktr2-powerbuttond` moved it to cores 4-5 and `ktr2-game-session` back to 4-7. Now both use 4-7.
+- **The sticks report false positions until 9 to 12 s after power-on.** The left one jumps between centre
+  and far left/up every 4 ms, the right one stays far left/up. ES-DE used to start later than that. Now
+  `ktr2-stick-guard` holds the gamepad until about 12.5 s, so the menu does not react before that.
+- **`clk-disable-unused.ko` and `mtk-pm-domain-disable-unused.ko` blocked the clock lock for a minute,**
+  from 20 to 84 s. `ktr2-rcS` of the base release loads them 15 s after start-up to save power in suspend. For
+  camera and video parts the kernel asks the video coprocessor (VCP), which has firmware but is not
+  running, and waits 1 s per request. Drivers that need a clock, such as the battery's, wait too. Skipping 28 devices
+  avoids it, but leaves the domains `cam-vcore`, `cam-ccu` and `cam-ccu-ao` on. The suspend counters are the
+  same with and without the skipping; the power use is not measured.
+- **Never write `mem` to `/sys/power/state` directly; test with `ktr2-suspend --deep --rtc 20`.** The direct
+  write hung the device once. `ktr2-powerbuttond` first turns the display off, stops games and emulators, detaches USB
+  in this mode, and keeps the INFRA power domain on, without which the chip hangs in suspend according to upstream's
+  comment. Which of these was missing is not known: the hang was not repeated on purpose.
+- **Two traps when examining suspend:** reading `/sys/power/wakeup_count` blocks the console while a wake-up
+  source is active, for example USB. `/proc/aed/reboot-reason` showed the same `WDT status: 2` after a clean
+  power-off, so it does not explain a hang.
+- **A test over USB is not a test of use.** Check a cold start without USB, the gamepad in the first two
+  minutes, and suspend before calling a start-up change finished.
+- **Reading `clk_summary` in debugfs probably caused a kernel panic** (seen once, during such a test).
+- **The bootloader's fastboot works from macOS** (December 27). Writing the released `init_boot_a` with
+  it was tested by reading it back and starting. `fastboot getvar` reports the device as unlocked and finds `init_boot_a`. To enter it from the
+  running system, load `reboot-mode.ko` and `syscon-reboot-mode.ko` from `vendor_boot`, which the base
+  image lacks, and restart with the argument `bootloader`. Without them the argument is ignored. When the
+  system does not start: with USB unplugged and the device off, hold volume up and power for a menu
+  with recovery, fastboot and normal (found by the owner). With USB attached it enters power-off
+  charging instead.
+- **Test keys sent while no game runs reach ES-DE,** also while it is stopped: it replays them when
+  resumed and starts games or opens the settings. Check that the game runs before each key, start only
+  when ES-DE has been up for 10 s, and restart ES-DE afterwards instead of resuming it.
+- **In western PlayStation 2 games cross confirms,** the button marked A, and circle (B) cancels. Japanese games
+  often use circle to confirm.
+- **PPSSPP renames RetroArch's process to `Main`.** `pgrep -x retroarch` does not find it, which looks
+  like a crash. Use `pgrep -f`.
+- **A game started with the environment of an earlier session runs unthrottled** (180 to 380 fps
+  instead of 60). Read ES-DE's environment again after every restart of the session.
+- **Frame rate drop to 20 fps after 8 s:** `ktr2-boostd` only knew Steam and Wine games, so the GPU
+  fell to about 300 MHz after the input boost. It now recognises emulators and holds 775 MHz. At
+  686 MHz SNES is fine but 3D cores drop frames. 1620x1080 needs 865 MHz or more, so the internal
+  resolution is 1080x720; `/run/media/steam/lite/session.conf` can override it.
+- **ES-DE's menu fell to 15 fps 8 s after the last input,** when the GPU dropped to 265 MHz.
+  `ktr2-boostd` now holds 775 MHz and the highest memory clock there: 59 to 60 fps, with single
+  seconds at 55. Memory matters more than the GPU: 53 fps without it, 55 at 910 MHz. The effect on
+  battery life has not been measured.
+- **Ten seconds without a display:** the base image lacks `mmqos-mt6878.ko`, which the display
+  driver waits for. It is taken from `vendor_boot`, as is `sec-rng.ko`.
+- **`upowerd` must not start before the battery driver.** It then reads a charge of -1 and powers
+  the device off, in a loop.
+- **The kernel loads firmware from `/run/ktr2/firmware`,** which the base system fills, and never from
+  the lite root. The failed loads of `BT_FW.cfg` in the kernel log are not caused by the slimming: no
+  copy of the system had that file, and `hci0` still appears.
+- **Stop a daemon before replacing its file.** Otherwise the root cannot be remounted read-only.
+- **Measure frame rates from games started in ES-DE,** or pause ES-DE. It keeps drawing otherwise.
+- **WirePlumber keeps the volume of the sink itself,** in `home/.local/state/wireplumber/`. The
+  brightness is not kept by anything, so `ktr2-game-mode` restores it from
+  `home/.config/ktr2-lite/brightness`.
+- **After a forced restart (sysrq), Wi-Fi did not start:** the chip answered with an I/O error, and a
+  regular restart cured it. `flash-userdata.py` now restarts regularly; that has not been run yet.
+- **`/usr/sbin/shutdown` belongs to systemd and fails here.** Ours is in `/usr/local/bin`, which comes
+  first in `PATH`; the build checks it.
+- **A console login does not mean the system has started.** ES-DE appears later.
+- **Do not run `test_storage.py` in parallel with the other tests.** It failed once that way and passed alone,
+  probably because the containers share the loop devices.
+- **Do not use `gamescopectl screenshot`.** The session restarted after it once; use
+  `tools/on-device/shot.sh`.
+
+## Flashing notes
+
+From flashing the base system on Windows. See the rules in CLAUDE.md first.
+
+- Upstream's one-click tool fails with `GPT layout change` because it passes `flash.xml` where the
+  scatter file belongs. Do not follow its advice to format. Run `SPFlashToolV6.exe -i <config.xml>`
+  with a configuration that names the scatter file.
+- Start the tool, wait for `scan device START` in its log, attach USB, and hold the power button to
+  force a restart. The tool takes over during the restart.
+- It then reports a timeout after 120 s although the images are written. Keep the device connected
+  for about 10 minutes before starting it.
+- The released image lacks the fixes in `rootfs-overlay/`. Reinstall them afterwards, except
+  `etc/ktr2-local-login`.
+- Returning to Android needs the factory `boot`, `init_boot` and `userdata` images, which are not
+  available here.

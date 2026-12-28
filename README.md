@@ -1,75 +1,74 @@
 # ktr2-lite
 
-A small Linux system for emulation on the KT-R2 / Q10 handheld (MediaTek MT6878,
-Mali-G615). It starts [ES-DE](https://es-de.org) and
-[RetroArch](https://www.retroarch.com) directly, without Steam.
+A small Linux system that turns the **KT-R2** handheld by KT Pocket into a retro console. It starts
+straight into [ES-DE](https://es-de.org), and games run in [RetroArch](https://www.retroarch.com).
+No Android, no desktop, no account.
 
-**There is no ready-made image.** Scripts build one from upstream's release and other
-downloads; it has been installed on one device. See [Development](docs/DEVELOPMENT.md) and the
-[roadmap](docs/ROADMAP.md).
+![A KT-R2 with ES-DE on its screen](docs/images/kt-r2.jpg)
 
-## How it works
+- From the power button to a usable menu in about 23 seconds (estimated, see [Performance](docs/PERFORMANCE.md))
+- Emulators for 25 systems, already set up for the KT-R2's buttons
+- Copy games over Wi-Fi from any browser
+- Suspend with the power button
+- Wi-Fi, brightness and volume settings that work with the gamepad
+- A read-only system: games, saves and settings are kept in a separate area and survive an update
 
-ktr2-lite is built from
-[KTR2-Q10-Steam-Linux](https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux) by
-fwz233-RE, which did the port itself: the stock Android kernel (6.1.25) and vendor
-modules, an Ubuntu 24.04 root, gamescope on direct KMS, and PanVK on the
-`mali_kbase` driver. Fixes from [KTR2-Linux](https://github.com/zhangleiniu/KTR2-Linux)
-are included.
+> **Early version.** The system runs on one KT-R2, but the image of the first release has not been started on a
+> handheld yet. Installing it erases everything on the handheld, and
+> going back to Android needs factory images that this project does not have.
 
-1. The first 4 GiB of `userdata` hold the system, which is always mounted read-only. The rest
-   holds games, saves and settings.
-2. `ktr2-rcS` starts the drivers and services, then gamescope with ES-DE, which launches
-   RetroArch. OpenGL runs through Zink.
-3. For development, a newer root can be tried from the data area without flashing.
+## Install
 
-## Status
+You need a KT-R2, a Windows computer and the files from the
+[releases](https://github.com/zhangleiniu/ktr2-lite/releases). Read [Installing](docs/INSTALL.md) first: it explains which
+handhelds are supported, how to install, and what to do if something goes wrong.
 
-Measured on one device, December 2026:
+## Adding games
 
-| | |
+ktr2-lite comes without games and BIOS files. Use copies of games that you own.
+
+1. In ES-DE, open **Tools > Settings > Wi-Fi** and connect to your network.
+2. Go back and open **Copy games**. The screen shows an address and a code.
+3. Open the address on a computer or phone in the same network, enter the code, choose a system and drop the
+   files.
+4. Leave Settings, press **Start** and choose **Utilities > Rescan ROM directory**.
+
+## Buttons
+
+![The buttons and their shortcuts](docs/images/controls.svg)
+
+**Fn + Start** leaves a game. More, including the layout for each system, is in [Controls](docs/CONTROLS.md).
+
+## What runs
+
+| Systems | State |
 |---|---|
-| Start-up | About 7.4 s from kernel start to ES-DE. The bootloader adds an estimated 10 s |
-| Frame rate | About 59.5 fps in SNES, PSP and Dreamcast homebrew |
-| Shows a picture with homebrew | NES, SNES, GBA, PlayStation, PSP, Dreamcast, Nintendo 64 |
-| Commercial games | PlayStation, GBA and PSP at 58 to 60 fps, measured in menus and intros. GameCube and PlayStation 2 are partly slower; see the roadmap |
-| Works | Controls, sound, Wi-Fi, suspend, reboot and power-off from ES-DE |
-| Not tested | Long play, Wii games, battery drain in suspend |
+| NES, SNES, Game Boy Advance, PlayStation, PSP, Dreamcast | Full speed in what was tested |
+| Nintendo 64 | Starts games; speed not measured |
+| GameCube, PlayStation 2 | Some games run at full speed, demanding ones do not |
+| Game Boy, Nintendo DS, Wii, Mega Drive, Master System, Game Gear, Mega-CD, PC Engine, Neo Geo, Neo Geo Pocket, WonderSwan, arcade | Emulator included, not tested yet |
 
-Known problems:
+Most tests covered menus and intros, not long play. [Performance](docs/PERFORMANCE.md) has the measurements,
+[Known issues](docs/KNOWN-ISSUES.md) the open problems. Some systems need a BIOS file; the
+[libretro documentation](https://docs.libretro.com/library/bios/) lists them.
 
-- The `swanstation` core shows a white screen without a PlayStation BIOS.
-- `mupen64plus_next` crashes with one homebrew ROM.
-- Games are drawn at 1080×720. The full 1620×1080 needs a much higher GPU clock.
+## Help and development
 
-## Controls
+Report problems in this repository's issues, with the version, the game's system and what you did.
+To build or change the system, see [Development](docs/DEVELOPMENT.md), the [roadmap](docs/ROADMAP.md) and the
+[technical notes](docs/NOTES.md).
 
-| Buttons | Action |
-|---|---|
-| Right function button | RetroArch menu; "Close Content" there also leaves the game |
-| Fn (left function button) + Start (top right) | Leave the game |
-| Fn + R1 / L1 | Save / load state |
-| Fn + R2 | Fast forward while held |
-| Fn + Y | Show or hide the frame rate |
+## Credits
 
-The buttons in each system's games are in [Controls](docs/CONTROLS.md).
+- [KTR2-Q10-Steam-Linux](https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux) by fwz233-RE brought Linux to this
+  handheld. ktr2-lite builds on its system image, hardware services and graphics work.
+- ES-DE, RetroArch, the libretro cores and Ubuntu do most of what you see.
+  [Third-party software](docs/THIRD-PARTY.md) lists them with their licences and sources.
 
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `rootfs-overlay/` | Start script, services and their settings |
-| `rootfs-lite-overlay/` | The session: ES-DE, RetroArch and the settings program |
-| `device/` | Script for the trial root |
-| `src/bootstrap/` | Initramfs `init`, its tests, and the device daemons |
-| `patches/` | gamescope patch and pinned PanVK sources |
-| `downloads.lock.json` | Third-party downloads and their hashes |
-| `manifests/` | Packages in the base system and in this system |
-| `tests/` | Tests without a handheld |
-| `tools/` | See [Development](docs/DEVELOPMENT.md) |
+ktr2-lite is not connected with KT Pocket or with the makers of the original consoles.
 
 ## License
 
-GPL-2.0-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party
-components keep their own licenses. Vendor modules, firmware, games and BIOS files
-are not included.
+GPL-2.0-or-later for the code in this repository, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party components
+keep their own licences, and some emulators may not be used commercially: do not sell the system or devices
+with it installed.
