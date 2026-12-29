@@ -1,0 +1,465 @@
+ES-DE 3.5.0 has navigation sounds for the system view and the game lists only; its menus are silent. Plays the
+sounds of the theme there too, quieter: "select" when a menu opens or a choice is made, "back" when it is left,
+"scroll" when the cursor moves or a value changes, softer while a button is held. Nothing sounds if nothing happens.
+Held buttons move faster in menus: after 0.35 instead of 0.5 s, 10 instead of 5 rows per second.
+
+diff --git a/es-app/src/guis/GuiGamelistOptions.cpp b/es-app/src/guis/GuiGamelistOptions.cpp
+index 94bd9eb..3ab7800 100644
+--- a/es-app/src/guis/GuiGamelistOptions.cpp
++++ b/es-app/src/guis/GuiGamelistOptions.cpp
+@@ -340,10 +340,6 @@ GuiGamelistOptions::~GuiGamelistOptions()
+         else if (children.size() > 0)
+             getGamelist()->setCursor(children.front());
+     }
+-
+-    if (mSystem->getRootFolder()->getChildren().size() != 0 && mSystem->getName() != "recent" &&
+-        !mFolderLinkOverride)
+-        NavigationSounds::getInstance().playThemeNavigationSound(SCROLLSOUND);
+ }
+ 
+ void GuiGamelistOptions::openGamelistFilter()
+@@ -388,16 +384,12 @@ void GuiGamelistOptions::startEditMode()
+             ViewController::getInstance()->getGamelistView((*it))->getCursor(), false);
+     }
+ 
+-    if (mSystem->getRootFolder()->getChildren().size() == 0)
+-        NavigationSounds::getInstance().playThemeNavigationSound(SCROLLSOUND);
+     delete this;
+ }
+ 
+ void GuiGamelistOptions::exitEditMode()
+ {
+     CollectionSystemsManager::getInstance()->exitEditMode();
+-    if (mSystem->getRootFolder()->getChildren().size() == 0)
+-        NavigationSounds::getInstance().playThemeNavigationSound(SCROLLSOUND);
+     delete this;
+ }
+ 
+diff --git a/es-app/src/views/ViewController.cpp b/es-app/src/views/ViewController.cpp
+index 43e6ec3..e8fc931 100644
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -1019,6 +1019,7 @@ void ViewController::onFileChanged(FileData* file, bool reloadGamelist)
+ 
+ void ViewController::openHandheldSettings()
+ {
++    NavigationSounds::getInstance().playMenuSound(SELECTSOUND);
+     // Input is discarded while the program runs.
+     if (Utils::Platform::launchGameUnix("/usr/bin/ktr2-settings", "", false) != 0)
+         mWindow->queueInfoPopup("COULDN'T OPEN THE HANDHELD SETTINGS", 6000);
+diff --git a/es-core/src/AudioManager.cpp b/es-core/src/AudioManager.cpp
+index 3ac1302..3412fee 100644
+--- a/es-core/src/AudioManager.cpp
++++ b/es-core/src/AudioManager.cpp
+@@ -167,7 +167,8 @@ void AudioManager::mixAudio(void* /*unused*/, Uint8* stream, int len)
+             // Mix sample into stream.
+             SDL_MixAudioFormat(
+                 stream, &(sound->getData()[sound->getPosition()]), sAudioFormat.format, restLength,
+-                static_cast<int>(Settings::getInstance()->getInt("SoundVolumeNavigation") * 1.28f));
++                static_cast<int>(Settings::getInstance()->getInt("SoundVolumeNavigation") * 1.28f *
++                                 sound->getGain()));
+             if (sound->getPosition() + restLength < sound->getLength()) {
+                 // Sample hasn't ended yet.
+                 stillPlaying = true;
+diff --git a/es-core/src/Sound.cpp b/es-core/src/Sound.cpp
+index a3eac54..6eaa95d 100644
+--- a/es-core/src/Sound.cpp
++++ b/es-core/src/Sound.cpp
+@@ -62,6 +62,7 @@ Sound::Sound(const std::string& path)
+     , mSamplePos(0)
+     , mSampleLength(0)
+     , mPlaying(false)
++    , mGain(1.0f)
+ {
+     loadFile(path);
+ }
+@@ -140,7 +141,7 @@ void Sound::deinit()
+     }
+ }
+ 
+-void Sound::play()
++void Sound::play(const float gain)
+ {
+     if (mSampleData == nullptr)
+         return;
+@@ -152,6 +153,7 @@ void Sound::play()
+         return;
+ 
+     SDL_LockAudioDevice(AudioManager::sAudioDevice);
++    mGain = gain;
+ 
+     if (mPlaying)
+         // Replay from start. rewind the sample to the beginning.
+@@ -219,9 +221,12 @@ void NavigationSounds::loadThemeNavigationSounds(ThemeData* const theme)
+     mNavigationSounds.push_back(Sound::getFromTheme(theme, "all", "sound_launch"));
+ }
+ 
+-void NavigationSounds::playThemeNavigationSound(NavigationSoundsID soundID)
++void NavigationSounds::playThemeNavigationSound(NavigationSoundsID soundID, const float gain)
+ {
+-    NavigationSounds::getInstance().mNavigationSounds[soundID]->play();
++    // KT-R2: dialogs can be shown before the sounds have been loaded.
++    if (mNavigationSounds.empty())
++        return;
++    NavigationSounds::getInstance().mNavigationSounds[soundID]->play(gain);
+ }
+ 
+ bool NavigationSounds::isPlayingThemeNavigationSound(NavigationSoundsID soundID)
+diff --git a/es-core/src/Sound.h b/es-core/src/Sound.h
+index 168db35..0fc8824 100644
+--- a/es-core/src/Sound.h
++++ b/es-core/src/Sound.h
+@@ -30,8 +30,9 @@ public:
+ 
+     void loadFile(const std::string& path);
+ 
+-    void play();
++    void play(const float gain = 1.0f);
+     bool isPlaying() const { return mPlaying; }
++    float getGain() const { return mGain; }
+     void stop();
+ 
+     const Uint8* getData() const { return mSampleData; }
+@@ -54,6 +55,7 @@ private:
+     Uint32 mSamplePos;
+     Uint32 mSampleLength;
+     std::atomic<bool> mPlaying;
++    float mGain;
+ };
+ 
+ enum NavigationSoundsID {
+@@ -73,7 +75,12 @@ public:
+ 
+     void deinit();
+     void loadThemeNavigationSounds(ThemeData* const theme);
+-    void playThemeNavigationSound(NavigationSoundsID soundID);
++    void playThemeNavigationSound(NavigationSoundsID soundID, const float gain = 1.0f);
++    // KT-R2: the sounds of the menus, quieter than those of the systems and game lists.
++    void playMenuSound(NavigationSoundsID soundID, const bool held = false)
++    {
++        playThemeNavigationSound(soundID, soundID != SCROLLSOUND ? 0.7f : (held ? 0.35f : 0.6f));
++    }
+     bool isPlayingThemeNavigationSound(NavigationSoundsID soundID);
+ 
+ private:
+diff --git a/es-core/src/Window.cpp b/es-core/src/Window.cpp
+index fa3763f..b53238d 100644
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -368,9 +368,16 @@ void Window::input(InputConfig* config, Input input)
+                                          !Settings::getInstance()->getBool("DebugImage"));
+     }
+     else {
++        // KT-R2: a sound when a button opens or closes a menu or dialog.
++        const size_t stackSize {mGuiStack.size()};
++        const GuiComponent* const previousTop {peekGui()};
++        mCloseIsBack = !config->isMappedTo("a", input);
+         if (peekGui())
+             // This is where the majority of inputs will be consumed: the GuiComponent Stack.
+             this->peekGui()->input(config, input);
++        if (input.value != 0 && peekGui() != previousTop)
++            NavigationSounds::getInstance().playMenuSound(
++                mGuiStack.size() < stackSize && mCloseIsBack ? BACKSOUND : SELECTSOUND);
+     }
+ }
+ 
+diff --git a/es-core/src/Window.h b/es-core/src/Window.h
+index 18f18ac..106355e 100644
+--- a/es-core/src/Window.h
++++ b/es-core/src/Window.h
+@@ -92,6 +92,8 @@ public:
+     void pushGui(GuiComponent* gui);
+     void removeGui(GuiComponent* gui);
+     GuiComponent* peekGui();
++    // KT-R2: whether a menu that closes now sounds like going back or like a choice.
++    void setCloseIsBack(const bool state) { mCloseIsBack = state; }
+     int getGuiStackSize() { return static_cast<int>(mGuiStack.size()); }
+     bool isBackgroundDimmed();
+ 
+@@ -239,6 +241,7 @@ private:
+ 
+     float mBackgroundOverlayOpacity;
+     std::vector<GuiComponent*> mGuiStack;
++    bool mCloseIsBack {true};
+     std::vector<std::shared_ptr<Font>> mDefaultFonts;
+     std::unique_ptr<TextComponent> mGPUStatisticsText;
+ 
+diff --git a/es-core/src/components/ButtonComponent.cpp b/es-core/src/components/ButtonComponent.cpp
+index 72937f1..ce0fcd0 100644
+--- a/es-core/src/components/ButtonComponent.cpp
++++ b/es-core/src/components/ButtonComponent.cpp
+@@ -9,7 +9,10 @@
+ #include "components/ButtonComponent.h"
+ 
+ #include "Settings.h"
++#include "Sound.h"
++#include "Window.h"
+ #include "resources/Font.h"
++#include "utils/LocalizationUtil.h"
+ #include "utils/StringUtil.h"
+ 
+ ButtonComponent::ButtonComponent(const std::string& text,
+@@ -115,8 +118,16 @@ void ButtonComponent::setPadding(const glm::vec4 padding)
+ bool ButtonComponent::input(InputConfig* config, Input input)
+ {
+     if (config->isMappedTo("a", input) && input.value != 0) {
+-        if (mPressedFunc && mEnabled)
++        if (mPressedFunc && mEnabled) {
++            // Window plays the sound if this opens or closes something. The button may be gone then.
++            Window* const window {Window::getInstance()};
++            const GuiComponent* const top {window->peekGui()};
++            window->setCloseIsBack(mText == _("BACK") || mText == _("CLOSE") ||
++                                   mText == _("CANCEL") || mText == _("NO"));
+             mPressedFunc();
++            if (window->peekGui() == top)
++                NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
++        }
+         return true;
+     }
+ 
+diff --git a/es-core/src/components/ComponentGrid.cpp b/es-core/src/components/ComponentGrid.cpp
+index b41d722..2554219 100644
+--- a/es-core/src/components/ComponentGrid.cpp
++++ b/es-core/src/components/ComponentGrid.cpp
+@@ -9,6 +9,7 @@
+ #include "components/ComponentGrid.h"
+ 
+ #include "Settings.h"
++#include "Sound.h"
+ #include "components/TextComponent.h"
+ #include "utils/LocalizationUtil.h"
+ 
+@@ -274,7 +275,10 @@ bool ComponentGrid::input(InputConfig* config, Input input)
+         withinBoundary = moveCursor(glm::ivec2 {1, 0});
+ 
+     if (!withinBoundary && mPastBoundaryCallback)
+-        return mPastBoundaryCallback(config, input);
++        withinBoundary = mPastBoundaryCallback(config, input);
++
++    if (withinBoundary)
++        NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+ 
+     return withinBoundary;
+ }
+diff --git a/es-core/src/components/ComponentList.cpp b/es-core/src/components/ComponentList.cpp
+index f2e7e47..80a39df 100644
+--- a/es-core/src/components/ComponentList.cpp
++++ b/es-core/src/components/ComponentList.cpp
+@@ -8,13 +8,14 @@
+ 
+ #include "components/ComponentList.h"
+ 
++#include "Sound.h"
+ #include "resources/Font.h"
+ #include "utils/LocalizationUtil.h"
+ 
+ #define TOTAL_HORIZONTAL_PADDING_PX 20.0f
+ 
+ ComponentList::ComponentList()
+-    : IList<ComponentListRow, void*> {LIST_SCROLL_STYLE_SLOW, ListLoopType::LIST_NEVER_LOOP}
++    : IList<ComponentListRow, void*> {LIST_SCROLL_STYLE_MENU, ListLoopType::LIST_NEVER_LOOP}
+     , mRenderer {Renderer::getInstance()}
+     , mFocused {false}
+     , mSetupCompleted {false}
+@@ -111,12 +112,16 @@ bool ComponentList::input(InputConfig* config, Input input)
+     }
+     else if (config->isMappedLike("lefttrigger", input)) {
+         if (input.value != 0) {
++            if (mCursor == 0) // KT-R2: no sound if nothing moves.
++                return true;
+             mSelectorBarOffset = 0;
+             return listFirstRow();
+         }
+     }
+     else if (config->isMappedLike("righttrigger", input)) {
+         if (input.value != 0) {
++            if (mCursor == size() - 1)
++                return true;
+             mSelectorBarOffset = mEntries.size() - 1.0f;
+             return listLastRow();
+         }
+@@ -190,6 +195,12 @@ void ComponentList::onCursorChanged(const CursorState& state)
+     updateHelpPrompts();
+ }
+ 
++// KT-R2: menus had no sounds.
++void ComponentList::onScroll()
++{
++    NavigationSounds::getInstance().playMenuSound(SCROLLSOUND, mScrollTier > 0);
++}
++
+ void ComponentList::updateCameraOffset()
+ {
+     const float oldCameraOffset {mCameraOffset};
+diff --git a/es-core/src/components/ComponentList.h b/es-core/src/components/ComponentList.h
+index 42434bd..f1d1e32 100644
+--- a/es-core/src/components/ComponentList.h
++++ b/es-core/src/components/ComponentList.h
+@@ -132,6 +132,7 @@ public:
+ 
+ protected:
+     void onCursorChanged(const CursorState& state) override;
++    void onScroll() override;
+ 
+ private:
+     Renderer* mRenderer;
+diff --git a/es-core/src/components/IList.h b/es-core/src/components/IList.h
+index e7aebf1..3d97fd2 100644
+--- a/es-core/src/components/IList.h
++++ b/es-core/src/components/IList.h
+@@ -78,6 +78,17 @@ protected:
+         2,
+         SLOW_SCROLL_TIERS
+     };
++
++    // KT-R2: for the menus. The slow style is also that of the system carousel.
++    static inline const ScrollTier MENU_SCROLL_TIERS[2] {
++        {350, 350},
++        {0, 100}
++    };
++
++    static inline const ScrollTierList LIST_SCROLL_STYLE_MENU {
++        2,
++        MENU_SCROLL_TIERS
++    };
+     // clang-format on
+ 
+     Window* mWindow;
+diff --git a/es-core/src/components/OptionListComponent.h b/es-core/src/components/OptionListComponent.h
+index 63a2803..87d199c 100644
+--- a/es-core/src/components/OptionListComponent.h
++++ b/es-core/src/components/OptionListComponent.h
+@@ -18,6 +18,7 @@
+ 
+ #include "GuiComponent.h"
+ #include "Log.h"
++#include "Sound.h"
+ #include "Window.h"
+ 
+ #include <algorithm>
+@@ -124,6 +125,8 @@ public:
+                     mEntries.at(i).selected = false;
+                     mEntries.at(next).selected = true;
+                     onSelectedChanged();
++                    if (mEntries.size() > 1)
++                        NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+                     return true;
+                 }
+                 else {
+@@ -145,6 +148,8 @@ public:
+                     mEntries.at(i).selected = false;
+                     mEntries.at(next).selected = true;
+                     onSelectedChanged();
++                    if (mEntries.size() > 1)
++                        NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+                     return true;
+                 }
+                 else {
+@@ -288,6 +293,8 @@ public:
+                     mEntries.at(next).selected = true;
+                     onSelectedChanged();
+                 }
++                if (mEntries.size() > 1)
++                    NavigationSounds::getInstance().playMenuSound(SCROLLSOUND, true);
+                 mKeyRepeatTimer -= mKeyRepeatSpeed;
+             }
+         }
+@@ -471,6 +478,7 @@ private:
+                             return;
+ 
+                         e.selected = !e.selected;
++                        NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+                         checkbox->setImage(e.selected ? CHECKED_PATH : UNCHECKED_PATH);
+                         mParent->onSelectedChanged();
+ 
+diff --git a/es-core/src/components/SliderComponent.cpp b/es-core/src/components/SliderComponent.cpp
+index cacd700..a9af611 100644
+--- a/es-core/src/components/SliderComponent.cpp
++++ b/es-core/src/components/SliderComponent.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include "components/SliderComponent.h"
+ 
++#include "Sound.h"
+ #include "Window.h"
+ #include "utils/LocalizationUtil.h"
+ 
+@@ -56,9 +57,12 @@ bool SliderComponent::input(InputConfig* config, Input input)
+         return false;
+ 
+     if (input.value != 0) {
++        const float oldValue {mValue};
+         if (config->isMappedLike("left", input)) {
+             if (input.value)
+                 setValue(mValue - mSingleIncrement);
++            if (mValue != oldValue)
++                NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+ 
+             mMoveRate = input.value ? -mSingleIncrement : 0.0f;
+             mMoveAccumulator = -MOVE_REPEAT_DELAY;
+@@ -67,6 +71,8 @@ bool SliderComponent::input(InputConfig* config, Input input)
+         if (config->isMappedLike("right", input)) {
+             if (input.value)
+                 setValue(mValue + mSingleIncrement);
++            if (mValue != oldValue)
++                NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+ 
+             mMoveRate = input.value ? mSingleIncrement : 0.0f;
+             mMoveAccumulator = -MOVE_REPEAT_DELAY;
+diff --git a/es-core/src/components/SwitchComponent.cpp b/es-core/src/components/SwitchComponent.cpp
+index c06708a..7bc69f6 100644
+--- a/es-core/src/components/SwitchComponent.cpp
++++ b/es-core/src/components/SwitchComponent.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include "SwitchComponent.h"
+ 
++#include "Sound.h"
+ #include "resources/Font.h"
+ #include "utils/LocalizationUtil.h"
+ 
+@@ -31,6 +32,7 @@ bool SwitchComponent::input(InputConfig* config, Input input)
+             return true;
+ 
+         mState = !mState;
++        NavigationSounds::getInstance().playMenuSound(SCROLLSOUND);
+         onStateChanged();
+ 
+         if (mToggleCallback)
+diff --git a/es-core/src/guis/GuiTextEditKeyboardPopup.cpp b/es-core/src/guis/GuiTextEditKeyboardPopup.cpp
+index 840a34b..adafaa4 100644
+--- a/es-core/src/guis/GuiTextEditKeyboardPopup.cpp
++++ b/es-core/src/guis/GuiTextEditKeyboardPopup.cpp
+@@ -36,6 +36,8 @@
+ 
+ #include "guis/GuiTextEditKeyboardPopup.h"
+ 
++#include "Sound.h"
++
+ #include "components/MenuComponent.h"
+ #include "guis/GuiMsgBox.h"
+ #include "utils/StringUtil.h"
+@@ -559,9 +561,10 @@ void GuiTextEditKeyboardPopup::updateNavigationRepeat(int deltaTime)
+     mNavigationRepeatTimer += deltaTime;
+ 
+     while (mNavigationRepeatTimer >= NAVIGATION_REPEAT_SPEED) {
++        bool moved {false}; // KT-R2: for the sound.
+ 
+         if (mNavigationRepeatDirX != 0) {
+-            mKeyboardGrid.get()->moveCursor({mNavigationRepeatDirX, 0});
++            moved |= mKeyboardGrid.get()->moveCursor({mNavigationRepeatDirX, 0});
+             // If replacing the line above with this code, the keyboard will wrap around the
+             // edges also when key repeat is active.
+             //            if (!mKeyboardGrid.get()->moveCursor({mNavigationRepeatDirX, 0})) {
+@@ -573,8 +576,10 @@ void GuiTextEditKeyboardPopup::updateNavigationRepeat(int deltaTime)
+         }
+ 
+         if (mNavigationRepeatDirY != 0)
+-            mKeyboardGrid.get()->moveCursor({0, mNavigationRepeatDirY});
++            moved |= mKeyboardGrid.get()->moveCursor({0, mNavigationRepeatDirY});
+ 
++        if (moved)
++            NavigationSounds::getInstance().playMenuSound(SCROLLSOUND, true);
+         mNavigationRepeatTimer -= NAVIGATION_REPEAT_SPEED;
+     }
+ }
