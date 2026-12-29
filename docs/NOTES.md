@@ -68,6 +68,28 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   2. The `dolphin` core does not survive the restart: `InitializeShared` returns early when the core is already initialised and leaves out
      `VertexLoaderManager::Init`, so freed vertex loaders are used (found in the core dump and the source, also in upstream's
      master of December 26). Not reported and not fixed here; any other lost device can still end a GameCube or Wii game.
+- **PanVK 27.0.0 is not faster in games, but passes the scene that crashed** (December 29; same places, pictures per second over 10 s,
+  26.3.1 and 27.0.0, one run each): Metroid Prime 26.2 and 25.9, Genji 52.2 and 51.0, The Wind Waker's title 27.3 and 27.6. With its default tiler
+  heap setting (`PANVK_KBASE_TILER_IR=1`) it passed Metroid Prime's landing scene in one run without a GPU fault; that place then gave 24.3.
+- **GameCube games are slow because of waits at the display, not for lack of power.** Metroid Prime, one place, December 29, PanVK 27.0.0. At 28 pictures per second
+  the GPU was about 65 % busy and the two main threads took 36 and 45 % of a core. Found with call stacks of the waiting thread and the driver's source:
+  1. `vkQueuePresentKHR` waits until the GPU has finished the picture. Mesa does this for software devices, and PanVK declares itself one on `mali_kbase`
+     (`sw_device` in `panvk_wsi_init`). CPU and GPU then take turns. The picture also goes through shared memory instead of a DMA-BUF.
+  2. With that wait skipped, `vkAcquireNextImageKHR` waits for a free picture from gamescope, 47 % of the time.
+  3. `ktr2-boostd` raises the GPU clock from 93 % load. The waits keep the load below that, so it stays at 775 MHz.
+
+  | Wait 1 | Vertical sync | GPU | Game, fps | Panel, fps |
+  |---|---|---|---|---|
+  | yes | on | 775 MHz | 28 | 28 |
+  | yes | on | 1047 MHz | not measured | 31 |
+  | yes | off | 775 to 1047 MHz | 39 | 22 to 30 |
+  | skipped | off | 910 MHz | 54 to 60 | 26 |
+  | skipped | off | 1047 MHz | 56 to 60 | 29 |
+
+  "Game" is `PANVK_FPS_LOG`, 60 is full speed. The wait was skipped by changing one instruction in the memory of the test process, which is no solution: gamescope may
+  then show unfinished pictures. The panel stays near 30 because gamescope does not keep up; why was not examined.
+  `PANVK_KBASE_DRI3=1` selects DMA-BUFs and drops wait 1, but RetroArch then ends with "Bogus present modes found": gamescope does not offer
+  `zwp_linux_dmabuf_v1`, probably because there is no DRM render node. A solution needs that in gamescope, and fences between the two.
 - **ES-DE used 1.2 GB because of one Vulkan extension.** Zink sets the flag of
   `VK_EXT_multisampled_render_to_single_sampled` on every image, and PanVK then reserves memory for all sample
   counts at once: 96.9 instead of 4.9 MB for a picture of 800x800, 87 instead of 3.5 MB for a screen buffer. The build

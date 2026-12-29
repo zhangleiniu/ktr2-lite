@@ -1,7 +1,7 @@
 """Starts a game for testing and plays it step by step. Used through "ktr2.py play"; see docs/DEVELOPMENT.md.
 
-start SYSTEM/GAME [core=NAME] [load=NAME] [env=A=1,B=0]   start a game directly, without the menu of ES-DE;
-                "env" sets environment variables for it, to test switches of the graphics driver
+start SYSTEM/GAME [core=NAME] [load=NAME] [env=A=1,B=0] [cfg=A=1,B=0]   start a game directly, without the menu of
+                ES-DE; "env" sets environment variables for it, "cfg" settings of RetroArch, both for this test only
 do KEY...       press keys as in pad.py, at most 4; "wait5" lets the game run for 5 seconds,
                 "change20" until the picture changes, at most 20 seconds
 fps [SECONDS]   count the pictures per second on the panel
@@ -223,6 +223,8 @@ def start(game, *options):
         f.write(f'network_cmd_enable = "true"\nnetwork_cmd_bind_address = "127.0.0.1"\nconfig_save_on_exit = "false"\n'
                 f'savefile_directory = "{OWN}/saves"\nsavestate_directory = "{OWN}/states"\n'
                 f'system_directory = "{OWN}/system"\n')
+        for name, value in (c.split('=', 1) for c in opt.get('cfg', '').split(',') if c):
+            f.write(f'{name} = "{value}"\n')
     os.chmod(f'{OWN}/test.cfg', 0o644)
     env = dict(e.split('=', 1) for e in opt.get('env', '').split(',') if e)
     json.dump(dict(game=game, rom=rom, core=core, es=int(es.split()[0]), env=env), open(f'{RUN}/request.json', 'w'))
