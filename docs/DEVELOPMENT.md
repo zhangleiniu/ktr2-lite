@@ -196,6 +196,7 @@ tools/device/ktr2.py play stop
 | `ktr2.py flash-userdata` | Check an image on the device; with `--write`, replace the system by it | With `--write`: the whole system, at once |
 | `ktr2.py deploy-lite` | Install `rootfs-lite-overlay/`, without backup | Trial root, or the system if there is none |
 | `ktr2.py deploy-es-de` | Compile ES-DE with our patches, install it over Wi-Fi and restart the menu; `--official` goes back | Trial root |
+| `ktr2.py deploy-graphics` | Install gamescope and PanVK from `out/bin/` over Wi-Fi and restart the menu; `--official` goes back | Trial root, `lite/session.conf` |
 | `ktr2.py deploy-base` | Install named files from `rootfs-overlay/`, with backup | Base system |
 | `ktr2.py deploy-boostd`, `deploy-inputd`, `deploy-powerbuttond` | Compile the daemon on the computer and install it, with backup | Base system |
 | `ktr2.py play` | Start a game and play it step by step, see [above](#playing-a-game-for-a-test) | Restarts ES-DE; own saves |
@@ -210,12 +211,13 @@ tools/device/ktr2.py play stop
 | `build/build-lite-root.sh` | Build the root file system | Runs on the computer |
 | `build/build-image.sh` | Make the image to flash | Runs on the computer |
 | `build/build-init-boot.sh` | Make the `init_boot_a` image with the faster `init` | Runs on the computer |
+| `build/build-gamescope.sh`, `build/build-panvk.sh` | Compile gamescope and PanVK 27.0.0 with our patches into `out/bin/` | Runs on the computer |
 | `build/build-release.sh` | Make the files of a release | Runs on the computer |
 | `flash/flash.ps1` | Install a release from Windows | `boot_a`, `init_boot_a` and `userdata` |
 | `build/compile.sh` | Compile `ktr2-boostd`, `ktr2-inputd`, `ktr2-powerbuttond`, or `init` with its tests | Runs on the computer |
 | `extract-vendor-modules.mjs` | Extract factory modules from a `vendor_boot` image | Runs on the computer |
 | `fetch-downloads.mjs` | Download and check third-party files | Runs on the computer |
-| `build_gamescope_noble_*.sh` | Upstream's gamescope build, for an ARM64 Ubuntu 24.04 container | Not run in this project |
+| `build_gamescope_noble_*.sh` | Upstream's gamescope build, used by `build/build-gamescope.sh` | Runs in its container |
 
 `ktr2.py exec`, `run`, `install-root`, `rollback-root`, `deploy-lite`, `deploy-base`, `deploy-boostd`,
 `deploy-inputd`, `deploy-powerbuttond` and `reboot-report`, with `export-state.sh`, `shot.sh` and `steady.sh`, have been run on the device from

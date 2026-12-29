@@ -9,8 +9,8 @@ Exact versions and hashes are in [downloads.lock.json](../downloads.lock.json) a
 | Ubuntu 24.04 packages | Various, in `/usr/share/doc/*/copyright` of the image | `deb-src` of [snapshot.ubuntu.com](https://snapshot.ubuntu.com), at the time in `tools/build/lite-root.sh` |
 | Base system, `init_boot` contents and hardware services | GPL-2.0-or-later | [KTR2-Q10-Steam-Linux](https://github.com/fwz233-RE/KTR2-Q10-Steam-Linux); changes are in this repository |
 | Mesa's OpenGL driver, from Ubuntu | MIT | As above; `tools/build/lite-root.sh` hides one Vulkan extension from it |
-| gamescope | BSD-2-Clause | [ValveSoftware/gamescope](https://github.com/ValveSoftware/gamescope), with the patch in `patches/` |
-| Mesa PanVK | MIT | Sources pinned in `patches/panvk-kbase-sources.lock` |
+| gamescope | BSD-2-Clause | [ValveSoftware/gamescope](https://github.com/ValveSoftware/gamescope), with the patches in `patches/`; `gamescope-kbase-headers.patch` holds four files from [armada-os/armada](https://github.com/armada-os/armada) |
+| Mesa PanVK | MIT | Sources pinned in `patches/panvk-kbase-sources.lock`; the 27.0.0 on trial in `tools/build/build-panvk.sh` |
 | ES-DE 3.5.0 | MIT | [es-de/emulationstation-de](https://gitlab.com/es-de/emulationstation-de), the program compiled with the patch in `patches/`, the rest from the official AppImage |
 | RetroArch | GPL-3.0 | [libretro/RetroArch](https://github.com/libretro/RetroArch) |
 | Kernel modules and amplifier firmware from the factory system | Modules marked GPL or GPL/BSD; firmware by its maker | Taken from the base system. Their exact sources are not published by the maker |

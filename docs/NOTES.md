@@ -87,9 +87,21 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   | skipped | off | 1047 MHz | 56 to 60 | 29 |
 
   "Game" is `PANVK_FPS_LOG`, 60 is full speed. The wait was skipped by changing one instruction in the memory of the test process, which is no solution: gamescope may
-  then show unfinished pictures. The panel stays near 30 because gamescope does not keep up; why was not examined.
-  `PANVK_KBASE_DRI3=1` selects DMA-BUFs and drops wait 1, but RetroArch then ends with "Bogus present modes found": gamescope does not offer
-  `zwp_linux_dmabuf_v1`, probably because there is no DRM render node. A solution needs that in gamescope, and fences between the two.
+  then show unfinished pictures.
+- **The waits are gone with DMA-BUF in gamescope and two fixes in PanVK 27.0.0** (December 29, trial). Same place in Metroid Prime and moment,
+  same driver file, panel over 6 s: 30.0 with the original gamescope, 44.2 with ours. Later in the scene it holds 59.7. What was in the way:
+  1. gamescope offered no `zwp_linux_dmabuf_v1`, because wlroots wants a DRM render node and kbase has none. It now offers version 3, which names no
+     device (`gamescope-kbase-dmabuf.patch`). Fences travel in the DMA-BUF: Mesa puts a `sync_file` in, and gamescope waits for it before it uses the picture.
+  2. **Why the panel showed only half of the pictures:** gamescope's composition waited on the GPU behind the game's work, 15 to 16 ms on average and up to 36,
+     because PanVK gives all its queues the same priority. With `PANVK_KBASE_GROUP_PRIORITY=1`, new in our patch, the game's queues come second: 8 ms, at most 9 to 10.
+  3. PanVK leaked one file descriptor per picture with DMA-BUFs, so a game froze after about 17 s at the limit of 1024. Fixed in the same patch;
+     none is left after 3500 pictures.
+
+  `ktr2-lite-client` sets `PANVK_KBASE_DRI3=1` and the priority only if gamescope says that it offers DMA-BUFs (`GAMESCOPE_KBASE_DMABUF`) and `session.conf`
+  that the driver has the fix (`KTR2_PANVK_DMABUF`). Do not set them with another driver.
+  Eight pictures taken from the panel while turning quickly showed no tearing and nothing missing. The landing scene passed once without a GPU fault.
+  What is left is the GPU: at the slow place 39 to 45 at 775 MHz and 45 to 52 at 910 MHz, single readings. `ktr2-boostd` stays at 775 MHz there, because the load is
+  about 80 to 90 % and it goes up from 93 %. Turning vertical sync off gave 48. `KTR2_KMS_STATS=1` in `session.conf` makes gamescope log the times of its steps.
 - **ES-DE used 1.2 GB because of one Vulkan extension.** Zink sets the flag of
   `VK_EXT_multisampled_render_to_single_sampled` on every image, and PanVK then reserves memory for all sample
   counts at once: 96.9 instead of 4.9 MB for a picture of 800x800, 87 instead of 3.5 MB for a screen buffer. The build

@@ -1,0 +1,271 @@
+diff --git a/layer/surface_format_utils.hpp b/layer/surface_format_utils.hpp
+new file mode 100644
+index 0000000..f0cfa76
+--- /dev/null
++++ b/layer/surface_format_utils.hpp
+@@ -0,0 +1,132 @@
++#pragma once
++
++#include <vulkan/vulkan.h>
++
++#include <algorithm>
++#include <cstdint>
++#include <limits>
++#include <vector>
++
++namespace GamescopeWSILayer::SurfaceFormatUtils {
++
++  inline VkFormat getVkFormat(const VkSurfaceFormatKHR& surfaceFormat) {
++    return surfaceFormat.format;
++  }
++
++  inline VkFormat getVkFormat(const VkSurfaceFormat2KHR& surfaceFormat) {
++    return surfaceFormat.surfaceFormat.format;
++  }
++
++  inline void prepareForQuery(VkSurfaceFormatKHR&) {
++  }
++
++  inline void prepareForQuery(VkSurfaceFormat2KHR& surfaceFormat) {
++    surfaceFormat.sType = VK_STRUCTURE_TYPE_SURFACE_FORMAT_2_KHR;
++    surfaceFormat.pNext = nullptr;
++  }
++
++  template <typename Function, typename OutputArray, typename... Args>
++  VkResult enumerate(Function function, OutputArray& output, Args... arguments) {
++    for (;;) {
++      uint32_t count = 0;
++      VkResult result = function(arguments..., &count, nullptr);
++      if (result != VK_SUCCESS) {
++        output.clear();
++        return result;
++      }
++
++      output.resize(count);
++      for (auto& surfaceFormat : output)
++        prepareForQuery(surfaceFormat);
++
++      if (count == 0)
++        return VK_SUCCESS;
++
++      result = function(arguments..., &count, output.data());
++      if (result == VK_INCOMPLETE)
++        continue;
++      if (result != VK_SUCCESS) {
++        output.clear();
++        return result;
++      }
++
++      output.resize(count);
++      return VK_SUCCESS;
++    }
++  }
++
++  template <typename CandidateArray, typename UnderlyingArray>
++  auto filterByUnderlyingVkFormat(const CandidateArray& candidates, const UnderlyingArray& underlying) {
++    using Candidate = typename CandidateArray::value_type;
++    std::vector<Candidate> filtered;
++    filtered.reserve(candidates.size());
++
++    for (const Candidate& candidate : candidates) {
++      const bool supported = std::any_of(
++        underlying.begin(),
++        underlying.end(),
++        [&](const auto& surfaceFormat) {
++          return getVkFormat(surfaceFormat) == getVkFormat(candidate);
++        });
++      if (supported)
++        filtered.push_back(candidate);
++    }
++
++    return filtered;
++  }
++
++  template <typename Output, typename Extra>
++  void writeExtra(Output& output, const Extra& extra) {
++    output = extra;
++  }
++
++  inline void writeExtra(VkSurfaceFormat2KHR& output, const VkSurfaceFormat2KHR& extra) {
++    // VkSurfaceFormat2KHR is an output structure supplied by the application.
++    // Preserve its sType and pNext chain while filling the result payload.
++    output.surfaceFormat = extra.surfaceFormat;
++  }
++
++  template <typename Function, typename ExtraArray, typename Output, typename... Args>
++  VkResult append(Function function, const ExtraArray& extras, uint32_t* pCount, Output* pOutput, Args... arguments) {
++    uint32_t underlyingCount = 0;
++    VkResult result = function(arguments..., &underlyingCount, nullptr);
++    if (result != VK_SUCCESS)
++      return result;
++
++    if (extras.size() > std::numeric_limits<uint32_t>::max() - underlyingCount)
++      return VK_ERROR_OUT_OF_HOST_MEMORY;
++
++    const uint32_t totalCount = underlyingCount + uint32_t(extras.size());
++    if (!pOutput) {
++      *pCount = totalCount;
++      return VK_SUCCESS;
++    }
++
++    const uint32_t capacity = *pCount;
++    uint32_t underlyingWritten = std::min(capacity, underlyingCount);
++
++    if (underlyingWritten > 0) {
++      result = function(arguments..., &underlyingWritten, pOutput);
++      if (result != VK_SUCCESS) {
++        *pCount = underlyingWritten;
++        return result;
++      }
++    }
++
++    if (underlyingWritten < underlyingCount) {
++      *pCount = underlyingWritten;
++      return VK_INCOMPLETE;
++    }
++
++    const uint32_t remainingCapacity = capacity - underlyingWritten;
++    const uint32_t extraWritten = std::min(remainingCapacity, uint32_t(extras.size()));
++    for (uint32_t i = 0; i < extraWritten; i++)
++      writeExtra(pOutput[underlyingWritten + i], extras[i]);
++
++    *pCount = underlyingWritten + extraWritten;
++    return extraWritten == extras.size()
++      ? VK_SUCCESS
++      : VK_INCOMPLETE;
++  }
++
++}
+diff --git a/src/Backends/DRMComposition.h b/src/Backends/DRMComposition.h
+new file mode 100644
+index 0000000..84d7cd9
+--- /dev/null
++++ b/src/Backends/DRMComposition.h
+@@ -0,0 +1,25 @@
++#pragma once
++
++#include "../color_helpers.h"
++
++#include <cstdint>
++
++namespace gamescope
++{
++    // Output LUT eligibility guarantees that every layer is SDR.
++    constexpr bool DrmHdrOutputRequiresVulkanComposition(
++        bool bOutputHDREnabled,
++        bool bSupportsHardwareColorManagement,
++        EOTF eOutputEncodingEOTF,
++        uint32_t uLayerCount,
++        bool bBaseLayerIsHDR10PQ,
++        bool bOutputLuts )
++    {
++        if ( !bOutputHDREnabled || bSupportsHardwareColorManagement || bOutputLuts )
++            return false;
++
++        return eOutputEncodingEOTF != EOTF_PQ ||
++            uLayerCount != 1 ||
++            !bBaseLayerIsHDR10PQ;
++    }
++}
+diff --git a/src/HDRGamma22.h b/src/HDRGamma22.h
+new file mode 100644
+index 0000000..65f4150
+--- /dev/null
++++ b/src/HDRGamma22.h
+@@ -0,0 +1,50 @@
++#pragma once
++
++#include "color_helpers.h"
++
++#include <limits>
++
++namespace gamescope
++{
++    constexpr bool ColorMgmtLutsAreCurrent(
++        bool bColorMgmtConfigCurrent,
++        bool bLutsInitialized,
++        bool bCachedScaleSDRWhite,
++        bool bScaleSDRWhite )
++    {
++        return bColorMgmtConfigCurrent && bLutsInitialized &&
++            bCachedScaleSDRWhite == bScaleSDRWhite;
++    }
++
++    // The output stays in HDR with SDR content, so key on the focused app. An
++    // outgoing HDR base still composites through the fade.
++    constexpr bool ShouldScaleGamma22SDRWhite(
++        bool bOutputHDREnabled,
++        bool bAppWantsHDR,
++        bool bOutputIsHDRG22 )
++    {
++        return bOutputHDREnabled && bAppWantsHDR && bOutputIsHDRG22;
++    }
++
++    // PQ encodes SDR white in its transfer function; Gamma 2.2 does not.
++    constexpr float Gamma22HdrSDRInputScale(
++        bool bScaleSDRWhite,
++        EOTF eOutputEncodingEOTF,
++        float flSDRWhiteNits,
++        float flPanelPeakNits )
++    {
++        if ( !bScaleSDRWhite || eOutputEncodingEOTF != EOTF_Gamma22 ||
++             !( flSDRWhiteNits >= 1.0f ) ||
++             !( flSDRWhiteNits <= std::numeric_limits<float>::max() ) ||
++             !( flPanelPeakNits >= 1.0f ) ||
++             !( flPanelPeakNits <= std::numeric_limits<float>::max() ) )
++        {
++            return 1.0f;
++        }
++
++        const float flClampedSDRWhiteNits = flSDRWhiteNits < flPanelPeakNits
++            ? flSDRWhiteNits
++            : flPanelPeakNits;
++        return flClampedSDRWhiteNits / flPanelPeakNits;
++    }
++}
+diff --git a/src/HDRTonemap.h b/src/HDRTonemap.h
+new file mode 100644
+index 0000000..24d01cf
+--- /dev/null
++++ b/src/HDRTonemap.h
+@@ -0,0 +1,40 @@
++#pragma once
++
++#include "color_helpers.h"
++
++namespace gamescope
++{
++    // PQ tops out at 10000 nits; titles are seen reporting sentinel or
++    // wrong-unit mastering values (e.g. 6.58e6).
++    constexpr bool TonemapNitsPlausible( float flNits )
++    {
++        return flNits > 0.0f && flNits <= 10000.0f;
++    }
++
++    // Black stays zero: the EETF is non-finite below a positive source black.
++    constexpr tonemap_info_t AppTonemapSourceInfo(
++        float flMaxCLLNits,
++        float flMasteringMaxNits )
++    {
++        tonemap_info_t info{};
++        if ( TonemapNitsPlausible( flMaxCLLNits ) )
++            info.flWhitePointNits = flMaxCLLNits;
++        else if ( TonemapNitsPlausible( flMasteringMaxNits ) )
++            info.flWhitePointNits = flMasteringMaxNits;
++        return info;
++    }
++
++    // Peaks at or below the display white hit the EETF ks == 1 singularity
++    // and need no compression anyway.
++    constexpr bool ShouldDefaultTonemapOperator(
++        bool bSynthesizedSource,
++        bool bOperatorAtomSet,
++        ETonemapOperator eOperator,
++        float flSourceWhiteNits,
++        float flDisplayWhiteNits )
++    {
++        return bSynthesizedSource && !bOperatorAtomSet &&
++            eOperator == ETonemapOperator_None &&
++            flSourceWhiteNits > flDisplayWhiteNits;
++    }
++}

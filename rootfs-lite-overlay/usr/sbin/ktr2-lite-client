@@ -9,6 +9,11 @@ export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink LIBGL_KOPPER_DRI2=1
 # PanVK 26.3.1 reuses one tiler heap for ever by default; Metroid Prime then ends in a GPU page fault.
 # With 0 the heap is renewed regularly.
 export PANVK_KBASE_TILER_IR=0
+# Hand finished GPU pictures to gamescope without copies, and let gamescope use the GPU first. Needs our gamescope,
+# which sets GAMESCOPE_KBASE_DMABUF, and a PanVK with our fix, or games run out of file descriptors.
+if [ "${GAMESCOPE_KBASE_DMABUF:-0}" = 1 ] && [ "${KTR2_PANVK_DMABUF:-0}" = 1 ]; then
+    export PANVK_KBASE_DRI3=1 PANVK_KBASE_GROUP_PRIORITY=1
+fi
 export SDL_VIDEODRIVER=x11 SDL_GAMECONTROLLER_USE_BUTTON_LABELS=0
 export SDL_GAMECONTROLLERCONFIG="$($BB cat /etc/ktr2-lite/gamecontroller.txt)"
 

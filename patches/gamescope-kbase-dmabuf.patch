@@ -1,0 +1,119 @@
+diff --git a/src/Backends/Ktr2KmsBackend.cpp b/src/Backends/Ktr2KmsBackend.cpp
+index 017c57c..be37712 100644
+--- a/src/Backends/Ktr2KmsBackend.cpp
++++ b/src/Backends/Ktr2KmsBackend.cpp
+@@ -527,8 +527,39 @@ namespace gamescope
+         virtual bool IsVisible() const override { return !m_bPaused.load(); }
+         virtual glm::uvec2 CursorSurfaceSize( glm::uvec2 uvecSize ) const override { return uvecSize; }
+ 
++        struct Stats
++        {
++            uint64_t ulBegin = 0, ulComposite = 0, ulCompositeMax = 0, ulFlip = 0, ulFlipMax = 0, ulLate = 0, ulLateMax = 0;
++            uint32_t nFrames = 0;
++        } m_Stats;
++
++        // KTR2_KMS_STATS=1: one line per second with where the time of a frame goes.
++        void CountFrame( uint64_t ulStart, uint64_t ulComposited, uint64_t ulEnd )
++        {
++            static const bool s_bStats = getenv( "KTR2_KMS_STATS" ) != nullptr;
++            if ( !s_bStats )
++                return;
++            Stats &s = m_Stats;
++            uint64_t ulLate = ulStart - std::min<uint64_t>( ulStart, g_SteamCompMgrVBlankTime.ulWakeupTime );
++            s.nFrames++;
++            s.ulLate += ulLate; s.ulLateMax = std::max( s.ulLateMax, ulLate );
++            s.ulComposite += ulComposited - ulStart; s.ulCompositeMax = std::max( s.ulCompositeMax, ulComposited - ulStart );
++            s.ulFlip += ulEnd - ulComposited; s.ulFlipMax = std::max( s.ulFlipMax, ulEnd - ulComposited );
++            if ( ulEnd - s.ulBegin >= 1'000'000'000ull )
++            {
++                ktr2kms_log.infof( "stats: %.1f fps, us avg/max: start %lu/%lu composite %lu/%lu flip %lu/%lu",
++                    s.nFrames * 1e9 / double( ulEnd - s.ulBegin ),
++                    s.ulLate / s.nFrames / 1000, s.ulLateMax / 1000,
++                    s.ulComposite / s.nFrames / 1000, s.ulCompositeMax / 1000,
++                    s.ulFlip / s.nFrames / 1000, s.ulFlipMax / 1000 );
++                s = Stats{};
++                s.ulBegin = ulEnd;
++            }
++        }
++
+         int PresentFrame( const FrameInfo_t *pFrameInfo, bool bAsync )
+         {
++            const uint64_t ulStart = get_time_in_nanos();
+             (void)bAsync;
+             if ( m_bPaused.load() )
+                 return 0;
+@@ -565,6 +596,7 @@ namespace gamescope
+             }
+ 
+             uint32_t uFbId = pFb->GetFbId();
++            const uint64_t ulComposited = get_time_in_nanos();
+ 
+             std::unique_lock<std::mutex> lock( m_DrmMutex );
+             if ( m_bPaused.load() )
+@@ -646,6 +678,7 @@ namespace gamescope
+                 m_bFlipPending = false;
+             }
+ 
++            CountFrame( ulStart, ulComposited, get_time_in_nanos() );
+             return 0;
+         }
+ 
+diff --git a/src/wlserver.cpp b/src/wlserver.cpp
+index 731b17e..77591fd 100644
+--- a/src/wlserver.cpp
++++ b/src/wlserver.cpp
+@@ -42,6 +42,9 @@
+ #include <wlr/types/wlr_seat.h>
+ #include <wlr/types/wlr_touch.h>
+ #include <wlr/types/wlr_drm.h>
++#include <wlr/types/wlr_linux_dmabuf_v1.h>
++#include <wlr/render/drm_format_set.h>
++#include <sys/stat.h>
+ #include <wlr/util/log.h>
+ #include <wlr/xwayland/server.h>
+ #include <wlr/types/wlr_xdg_shell.h>
+@@ -2788,6 +2791,35 @@ void wlserver_set_keyboard_layout( const char *pszLayout )
+ 	cv_xkb_layout = std::string{ pszLayout };
+ }
+ 
++// kbase has no DRM render node, so wlroots does not offer DMA-BUFs by itself. Clients on the same Mali can
++// still share them. Version 3 has no device feedback: clients then assume the compositor's GPU is their own.
++// GPU work on a buffer is tracked by the fences in the DMA-BUF, which the commit waits for (update_wayland_res).
++static void create_kbase_dmabuf( void )
++{
++	const struct wlr_drm_format_set *pFormats = wlr_renderer_get_texture_formats( wlserver.wlr.renderer, WLR_BUFFER_CAP_DMABUF );
++	struct stat card = {};
++	if ( !vulkan_supports_modifiers() || !pFormats || !pFormats->len || getenv( "KTR2_NO_DMABUF" ) ||
++		stat( "/dev/dri/card0", &card ) != 0 )
++		return;
++
++	struct wlr_linux_dmabuf_feedback_v1 feedback = {};
++	feedback.main_device = card.st_rdev;
++	struct wlr_linux_dmabuf_feedback_v1_tranche *pTranche = wlr_linux_dmabuf_feedback_add_tranche( &feedback );
++	const struct wlr_drm_format_set none = {};
++	bool bOk = false;
++	if ( pTranche )
++	{
++		pTranche->target_device = card.st_rdev;
++		bOk = wlr_drm_format_set_union( &pTranche->formats, pFormats, &none ) &&
++			wlr_linux_dmabuf_v1_create( wlserver.display, 3, &feedback ) != nullptr;
++	}
++	wlr_linux_dmabuf_feedback_v1_finish( &feedback );
++	wl_log.infof( "DMA-BUF without a render node: %s", bOk ? "offered" : "failed" );
++	// Tells the session that PanVK may present DMA-BUFs here (PANVK_KBASE_DRI3).
++	if ( bOk )
++		setenv( "GAMESCOPE_KBASE_DMABUF", "1", 1 );
++}
++
+ bool wlserver_init( void ) {
+ 	assert( wlserver.display != nullptr );
+ 
+@@ -2832,6 +2864,8 @@ bool wlserver_init( void ) {
+ 	wlserver.wlr.renderer = vulkan_renderer_create();
+ 
+ 	wlr_renderer_init_wl_display(wlserver.wlr.renderer, wlserver.display);
++	if ( wlr_renderer_get_drm_fd( wlserver.wlr.renderer ) < 0 )
++		create_kbase_dmabuf();
+ 
+ 	wlserver.wlr.compositor = wlr_compositor_create(wlserver.display, 5, wlserver.wlr.renderer);
+ 

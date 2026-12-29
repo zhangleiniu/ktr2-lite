@@ -337,6 +337,16 @@ def deploy_es_de(official, port=None):
         return run_script(script, variables={'URL': url, 'SUM': digest}, port=port)
 
 
+def deploy_graphics(official, port=None):
+    script = ON_DEVICE / 'install-graphics.sh'
+    if official:
+        return run_script(script, variables={'VARIANT': 'official'}, port=port)
+    folder, names = REPO / 'out/bin', ('gamescope', 'libvulkan_panfrost.so')
+    sums = '\n'.join(f'{hashlib.sha256((folder / n).read_bytes()).hexdigest()}  {n}' for n in names)
+    with serve(folder, names, device_address(port)) as url:
+        return run_script(script, variables={'URL': url, 'SUMS': sums}, timeout=90, port=port)
+
+
 def boot_watch(seconds, find=find_port):
     """Reads the console from the moment it reappears until it offers a login, so early boot never
     blocks on it. Start it before or during a reboot. Returns whether the login appeared."""
@@ -426,6 +436,8 @@ def main(arguments=None):
     c.add_argument('words', nargs='+', metavar='command')
     c = add('deploy-es-de', 'compile ES-DE with our patches in the build container and install it over Wi-Fi into the trial root')
     c.add_argument('--official', action='store_true', help='go back to the official program')
+    c = add('deploy-graphics', 'install gamescope and PanVK from out/bin over Wi-Fi and restart the session')
+    c.add_argument('--official', action='store_true', help='go back to the original program')
     add('deploy-lite', 'install rootfs-lite-overlay/ into the trial root, or into the system if there is none')
     c = add('deploy-base', 'install files from rootfs-overlay/ into the base system, with backup')
     c.add_argument('name', help='name of the backup; an existing backup is not overwritten')
@@ -464,6 +476,8 @@ def main(arguments=None):
             if not a.official and (status := subprocess.run([REPO / 'tools/build/build-es-de.sh']).returncode):
                 return status
             return show(deploy_es_de(a.official, a.port))
+        if a.action == 'deploy-graphics':
+            return show(deploy_graphics(a.official, a.port))
         if a.action == 'install-root':
             return show(install_root(a.folder, a.port))
         if a.action == 'flash-userdata':
