@@ -27,7 +27,7 @@
 <path class="l" d="M310 160L272 122H210"/><text class="t" x="202" y="120" text-anchor="end">L1</text><text class="s" x="202" y="140" text-anchor="end">Fn + L1: load state</text>
 <path class="l" d="M366 181H210"/><text class="t" x="202" y="187" text-anchor="end">Select</text>
 <path class="l" d="M312 236H210"/><text class="t" x="202" y="242" text-anchor="end">Left stick</text>
-<path class="l" d="M366 291H210"/><text class="t" x="202" y="291" text-anchor="end">Fn</text><text class="s" x="202" y="311" text-anchor="end">hold with another button</text>
+<path class="l" d="M366 291H210"/><text class="t" x="202" y="291" text-anchor="end">Fn</text><text class="s" x="202" y="311" text-anchor="end">hold with another button</text><text class="s" x="202" y="329" text-anchor="end">Fn + volume: brightness</text>
 <path class="l" d="M299 351H210"/><text class="t" x="202" y="357" text-anchor="end">D-pad</text>
 <path class="l" d="M813 142V44H833"/><text class="t" x="841" y="42">R2</text><text class="s" x="841" y="62">Fn + R2: fast forward</text>
 <path class="l" d="M885 160L923 122H985"/><text class="t" x="993" y="120">R1</text><text class="s" x="993" y="140">Fn + R1: save state</text>

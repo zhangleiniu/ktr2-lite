@@ -227,6 +227,9 @@ only the look of the menu, and it is experimental: there is no simple installati
   ES-DE's menu ran at 20.0 instead of 59.5 fps, and two thirds of its sound were missing. Ending `ktr2-keys` cured it at once, so it now destroys
   the window. `ktr2.py play` does not start `ktr2-keys` and did not show the fault: measure games started from the menu, too. In the first
   seconds after closing Fn + X there were 8 short gaps in 4 s of sound, later none.
+- **An overlay costs by its size, each time it changes.** `ktr2-osd` with a window of the panel's size slowed Metroid Prime from 59 to 42 fps while
+  the brightness changed 8 times a second; with 1160x150 it stays at 58 to 59. A window smaller than the panel is put at its top left.
+- `ktr2-volumed` asks the kernel whether Fn is held (`EVIOCGKEY`), because a program that has grabbed the controller gets all its events alone.
 - ES-DE reloads the theme on Ctrl+R if `DebugMode` is on in its settings; `XSendEvent` is enough. This also makes its log longer.
 - ES-DE ignores a signal to quit while a program it started holds the program's output open. So `ktr2-settings` starts the helper that
   restarts ES-DE without it; otherwise the restart took 8 instead of 3 s.

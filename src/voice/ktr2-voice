@@ -616,6 +616,12 @@ def screen():
                 pass
         return True
 
+    def fn_used():  # changes when ktr2-osd used Fn with a volume key
+        try:
+            return os.stat(os.environ.get('XDG_RUNTIME_DIR', '/tmp') + '/ktr2-fn-used').st_mtime_ns
+        except OSError:
+            return 0
+
     def recognise(samples, rate):
         try:
             started = time.monotonic()
@@ -632,7 +638,7 @@ def screen():
         if key == 'fn' and mode in ('idle', 'confirm', 'note', 'review', 'look'):
             if mode == 'idle' and not in_menu():
                 return
-            S['before'] = (mode, S['text'])
+            S.update(before=(mode, S['text']), fn=fn_used())
             recorder = Recorder()
             threading.Thread(target=speech.load, daemon=True).start()
             go('listen')
@@ -725,6 +731,10 @@ def screen():
             else:
                 go('note', m['text'])
         now = time.monotonic()
+        if S['mode'] == 'listen' and fn_used() != S['fn']:  # Fn was held for the brightness, not to speak
+            recorder.stop()
+            recorder = None
+            go('review' if S['before'][0] == 'look' else S['before'][0], S['before'][1])
         if S['mode'] == 'listen' and now - S['since'] > 18:
             release('fn')
         if S['mode'] == 'note' and now - S['since'] > 3:

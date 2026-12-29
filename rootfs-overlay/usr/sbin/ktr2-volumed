@@ -9,6 +9,9 @@ ktr2-volumed — Hardware volume button, MT6369 unmute guard & 3.5mm jack daemon
      - mtk-pmic-keys              -> KEY_VOLUMEUP   (115)
      - mt6878-mt6369 Headset Jack -> KEY_VOLUMEDOWN (114), KEY_VOLUMEUP (115)
 
+   While Fn on the controller is held, the keys change the brightness instead.
+   ktr2-osd in the lite session does that, and shows the new volume or brightness.
+
 2. MT6369 POST_PMD Hardware Auto-Mute Guard:
    MT6369's kernel driver (mt_hp_mute_event / mt_lo_event) writes 0x1f (31 = MUTE)
    directly into ZCD_CON1 (Lineout Volume) and ZCD_CON2/3 (Headset Volume) ~5s
@@ -31,6 +34,7 @@ import os
 import re
 import select
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -42,6 +46,7 @@ SW_HEADPHONE_INSERT = 2
 KEY_MUTE = 113
 KEY_VOLUMEDOWN = 114
 KEY_VOLUMEUP = 115
+KEY_FN = 139  # KEY_MENU of the controller
 WATCH_KEYS = (KEY_MUTE, KEY_VOLUMEDOWN, KEY_VOLUMEUP)
 
 # struct input_event on 64-bit Linux: timeval (16B) + type (H) + code (H) + value (i) = 24 bytes
@@ -72,6 +77,7 @@ STEP_PCT = "5%"
 HOLD_DELAY_S = 0.40
 REPEAT_INTERVAL_S = 0.12
 GUARD_POLL_S = 0.25
+CONTROLLER = "/dev/input/controller"
 STATUS_FILE = "/run/ktr2/volume.status"
 AUDIO_READY_FILE = "/run/ktr2/audio.status"
 SLEEPING_FILE = "/run/ktr2/sleeping"
@@ -169,6 +175,41 @@ def run_wpctl(args):
         return res.stdout.strip()
     except Exception:
         return None
+
+
+def fn_held():
+    """Ask the kernel for the key's state, which also works while a program has grabbed the controller."""
+    try:
+        fd = os.open(CONTROLLER, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        keys = bytearray(96)
+        fcntl.ioctl(fd, 0x80604518, keys)  # EVIOCGKEY(96)
+        return bool(keys[KEY_FN // 8] & (1 << (KEY_FN % 8)))
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def tell_osd(message):
+    """Send a message to ktr2-osd. Not during sleep, when the backlight must stay off."""
+    runtime = find_pipewire_runtime()
+    if not runtime or os.path.exists(SLEEPING_FILE):
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.setblocking(False)
+            s.sendto(message.encode(), os.path.join(runtime, "ktr2-osd.sock"))
+    except OSError:
+        pass  # it is not running
+
+
+def osd_volume(text):
+    """The message for the output of "wpctl get-volume", such as "Volume: 0.45 [MUTED]"."""
+    m = re.match(r"Volume: ([\d.]+)( \[MUTED\])?", text)
+    return f"volume {round(float(m.group(1)) * 100)} {int(bool(m.group(2)))}" if m else None
 
 
 def run_amixer(card, args):
@@ -414,7 +455,10 @@ def write_status(devs, guard, last_vol=None):
         pass
 
 
-def apply_key(code, devs, guard):
+def apply_key(code, devs, guard, fn=False):
+    if fn and code != KEY_MUTE:
+        tell_osd(f"brightness {1 if code == KEY_VOLUMEUP else -1}")
+        return
     if code == KEY_VOLUMEUP:
         guard.tick()
         run_wpctl(["set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
@@ -428,6 +472,9 @@ def apply_key(code, devs, guard):
         return
     vol = run_wpctl(["get-volume", "@DEFAULT_AUDIO_SINK@"])
     if vol:
+        message = osd_volume(vol)
+        if message:
+            tell_osd(message)
         write_status(devs, guard, vol)
 
 
@@ -454,6 +501,7 @@ def main():
     fd_map = {fd: path for fd, path, _, _, _ in devs}
     # key_code -> next_repeat_monotonic_time (for software hold repeat)
     held = {}
+    fn = False  # whether Fn was held when the last volume key went down
     next_guard = time.monotonic() + GUARD_POLL_S
 
     try:
@@ -491,11 +539,12 @@ def main():
                         if ev_type != EV_KEY or code not in WATCH_KEYS:
                             continue
                         if val == 1:  # Key press
-                            apply_key(code, devs, guard)
+                            fn = fn_held()
+                            apply_key(code, devs, guard, fn)
                             if code in (KEY_VOLUMEUP, KEY_VOLUMEDOWN):
                                 held[code] = time.monotonic() + HOLD_DELAY_S
                         elif val == 2:  # Hardware autorepeat (if ever enabled)
-                            apply_key(code, devs, guard)
+                            apply_key(code, devs, guard, fn)
                             if code in held:
                                 held[code] = time.monotonic() + REPEAT_INTERVAL_S
                         elif val == 0:  # Key release
@@ -506,7 +555,7 @@ def main():
                 now = time.monotonic()
                 for code in list(held.keys()):
                     if now >= held[code]:
-                        apply_key(code, devs, guard)
+                        apply_key(code, devs, guard, fn)
                         held[code] = time.monotonic() + REPEAT_INTERVAL_S
 
             # Periodically re-arm MT6369 Lineout/Headset Volume after DAPM POST_PMD

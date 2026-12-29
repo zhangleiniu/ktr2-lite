@@ -24,6 +24,9 @@ L1 and R1 are the long outer shoulder buttons, L2 and R2 the small ones next to 
 | R2 | Fast forward while held |
 | Y | Frame rate on or off |
 | X | Show what the buttons do; the game pauses meanwhile |
+| Volume up, volume down | Brightness, 5 to 100 % |
+
+The volume keys and their use with Fn work everywhere, also in PC games, and a bar at the top shows the new value for 1.5 s.
 
 Fn is not Select, because RetroArch hides all other buttons from the game while its hotkey button is held.
 

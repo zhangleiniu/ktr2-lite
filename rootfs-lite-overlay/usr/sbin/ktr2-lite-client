@@ -35,6 +35,8 @@ $BB sed -i 's/name="CustomEventScripts" value="false"/name="CustomEventScripts" 
 [ ! -f "$HOME/.cache/ktr2-games/names.json" ] || $BB timeout 20 python3 -B /usr/share/ktr2-lite/game_names.py "$HOME" apply
 
 [ -n "${KTR2_LITE_CMD:-}" ] && exec $BB sh -c "$KTR2_LITE_CMD"
+# Shows volume and brightness when they change. Not a child of ES-DE, which would look like a running game.
+(/usr/bin/ktr2-osd >"$XDG_RUNTIME_DIR/ktr2-osd.log" 2>&1 </dev/null &)
 # Halves the frame rate while no button is pressed; not passed on to games.
 # Tells ktr2-settings which changes ES-DE has not seen.
 $BB mkdir -p "$HOME/.cache/ktr2-games" && : > "$HOME/.cache/ktr2-games/started"

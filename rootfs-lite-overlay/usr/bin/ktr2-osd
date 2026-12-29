@@ -1,0 +1,177 @@
+#!/usr/bin/python3
+"""Shows the volume and the brightness for a moment when they change, over the menu and any game.
+
+ktr2-lite-client starts it with the session. ktr2-volumed reads the volume keys and sends to the socket ktr2-osd.sock:
+  volume PERCENT MUTED    the volume has changed; MUTED is 0 or 1
+  brightness DIRECTION    Fn is held: change the brightness, by 1 or -1 steps
+"""
+import ctypes
+import importlib.machinery
+import importlib.util
+import math
+import os
+import socket
+import struct
+import sys
+import time
+from pathlib import Path
+
+RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))
+SOCKET = RUNTIME / 'ktr2-osd.sock'
+FN_USED = RUNTIME / 'ktr2-fn-used'  # changed when Fn was a shortcut, so that ktr2-voice stops listening
+# gamescope puts an overlay unscaled at the top left of the panel, which has 1620x1080. The window ends right after the bar:
+# each change copies all of it, and one of the panel's size slowed Metroid Prime from 59 to 42 fps while a key was held.
+BAR_W, BAR_H, TOP = 700, 100, 50
+W, H = (1620 + BAR_W) // 2, TOP + BAR_H
+SECONDS = 1.5
+LOWEST = 5  # percent of brightness, as in ktr2-settings
+
+
+def load(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace('-', '_'), str(Path(__file__).resolve().with_name(name)))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+K = load('ktr2-settings')
+
+
+def handle(message):
+    """Carries out a message. Returns what to show: (kind, percent, muted), or None."""
+    try:
+        kind, *values = message.decode().split()
+        values = [int(v) for v in values]
+        if kind == 'volume':
+            percent, muted = values
+            return kind, max(0, min(100, percent)), bool(muted)
+        if kind == 'brightness':
+            direction, = values
+            FN_USED.write_text(str(time.monotonic_ns()))
+            old = K.get_brightness()
+            if old is None:
+                return None
+            new = K.step(old, direction, LOWEST)
+            error = K.set_brightness(new)
+            if error:
+                print(error, file=sys.stderr, flush=True)
+            return kind, K.get_brightness(), False
+    except (ValueError, OSError) as error:
+        print(f'{message!r}: {error}', file=sys.stderr, flush=True)
+    return None
+
+
+def bar(x):
+    """Opens the overlay, which looks like the panels of ktr2-keys."""
+    size = 46
+    colors = dict(panel=0x1c1c22, text=0xf0f0f0, line=0x505050, muted=0xe2483c)
+
+    class Bar(K.Display):
+        def __init__(self):
+            os.environ.update(SDL_FRAMEBUFFER_ACCELERATION='0', SDL_VIDEO_X11_WINDOW_VISUALID=str(x.transparent_visual()))
+            self.sdl, self.ttf = K.libraries()
+            self.check(self.sdl.SDL_Init(0x20) == 0)
+            self.check(self.ttf.TTF_Init() == 0)
+            hidden, borderless = 0x8, 0x10
+            self.window = ctypes.c_void_p(self.check(self.sdl.SDL_CreateWindow(b'ktr2-osd', 0, 0, W, H, hidden | borderless)))
+            info = ctypes.create_string_buffer(256)
+            info[0], info[2] = 2, 5  # SDL's version
+            self.check(self.sdl.SDL_GetWindowWMInfo(self.window, info))
+            x.overlay(struct.unpack_from('Q', info, 16)[0])
+            self.renderer = ctypes.c_void_p(self.check(self.sdl.SDL_CreateRenderer(self.window, -1, 1)))
+            self.open_fonts((size,))
+            self.cache, self.colors = {}, {k: K.rgb(v) for k, v in colors.items()}
+            self.sdl.SDL_ShowWindow(self.window)
+
+        def empty(self):
+            self.sdl.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 0)
+            self.sdl.SDL_RenderClear(self.renderer)
+
+        def close(self):
+            """Removes the window. A window that is only hidden slows the game behind it (docs/NOTES.md)."""
+            for _ in range(2):  # gamescope keeps showing the last picture
+                self.empty()
+                self.show()
+                time.sleep(0.05)
+            for pair in self.fonts.values():
+                for font in pair:
+                    self.ttf.TTF_CloseFont(font)
+            self.ttf.TTF_Quit()
+            self.sdl.SDL_DestroyRenderer(self.renderer)
+            self.sdl.SDL_DestroyWindow(self.window)
+            self.sdl.SDL_Quit()
+
+        def arc(self, cx, cy, radius, start, end):
+            for i in range(start, end + 1, 3):
+                a = math.radians(i)
+                self.box(cx + radius * math.cos(a) - 2, cy + radius * math.sin(a) - 2, 5, 5, 'text')
+
+        def sun(self, cx, cy):
+            self.rounded(cx - 11, cy - 11, 22, 22, 11, 'text')
+            for i in range(8):
+                for r in range(18, 26, 2):
+                    a = math.radians(45 * i)
+                    self.box(cx + r * math.cos(a) - 2, cy + r * math.sin(a) - 2, 5, 5, 'text')
+
+        def speaker(self, cx, cy, waves):
+            self.box(cx - 24, cy - 8, 11, 17, 'text')
+            for i in range(14):
+                self.box(cx - 13 + i, cy - 8 - i, 1, 17 + 2 * i, 'text')
+            for i in range(waves):
+                self.arc(cx + 2, cy, 11 + 10 * i, -45, 45)
+            if not waves:
+                for i in range(18):
+                    self.box(cx + 8 + i, cy - 9 + i, 4, 3, 'muted')
+                    self.box(cx + 8 + i, cy + 8 - i, 4, 3, 'muted')
+
+        def paint(self, kind, percent, muted):
+            left, right, middle = W - BAR_W, W, TOP + BAR_H // 2
+            self.empty()
+            self.rounded(left, TOP, BAR_W, BAR_H, 30, 'panel')
+            if kind == 'brightness':
+                self.sun(left + 62, middle)
+            else:
+                self.speaker(left + 62, middle, 0 if muted or not percent else 1 if percent <= 50 else 2)
+            self.rounded(left + 115, middle - 8, 430, 16, 8, 'line')
+            if percent and not muted:
+                self.rounded(left + 115, middle - 8, max(16, 430 * percent // 100), 16, 8, 'text')
+            self.text('Muted' if muted else f'{percent}%', right - 32, middle, size, 'text', 1)
+            self.show()
+
+    return Bar()
+
+
+def main():
+    SOCKET.unlink(missing_ok=True)
+    inbox = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    inbox.bind(str(SOCKET))
+    x, shown = None, None
+    until = 0
+    while True:
+        inbox.settimeout(max(0.01, until - time.monotonic()) if shown else None)
+        state = None
+        try:
+            state = handle(inbox.recv(64))
+            inbox.setblocking(False)
+            while True:  # only the newest picture counts
+                state = handle(inbox.recv(64)) or state
+        except (TimeoutError, BlockingIOError):
+            pass
+        try:
+            if state:
+                x = x or load('ktr2-keys').X()
+                shown = shown or bar(x)
+                shown.paint(*state)
+                until = time.monotonic() + SECONDS
+            elif shown and time.monotonic() >= until:
+                shown.close()
+                shown = None
+            if shown:
+                shown.sdl.SDL_PumpEvents()
+        except (OSError, RuntimeError) as error:  # the keys must work without a picture, too
+            print(error, file=sys.stderr, flush=True)
+            shown = None
+
+
+if __name__ == '__main__':
+    main()
