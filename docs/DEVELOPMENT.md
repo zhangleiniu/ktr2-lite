@@ -178,6 +178,7 @@ tools/device/ktr2.py play stop
 - In a dialog, move the cursor in one step and confirm in the next. The default is often "no".
 - `NOTHING CHANGED`, `SAME SCREEN` and `THE SCREEN IS EMPTY` are printed when a key had no effect, the game goes in circles, or it
   is loading. On `SAME SCREEN`, compare the wording of the dialogs: two of them can differ in one line only.
+- `play start GAME env=PANVK_KBASE_TILER_IR=1` sets environment variables for one test, several separated by commas.
 - Which button confirms depends on the game: Japanese PlayStation games use `b` (circle). See [CONTROLS.md](CONTROLS.md).
 - Save a place as soon as a game is where the test begins, and start from there the next time.
 - Keys are only sent while the test game runs. `play menu KEY...` is for ES-DE and the handheld settings. Both refuse while

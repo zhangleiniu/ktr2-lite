@@ -58,6 +58,16 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   `ktr2-boostd` now holds 775 MHz and the highest memory clock there: 59 to 60 fps, with single
   seconds at 55. Memory matters more than the GPU: 53 fps without it, 55 at 910 MHz. The effect on
   battery life has not been measured.
+- **Metroid Prime (GameCube) crashed RetroArch through two faults.** Measured with a core dump and the kernel log, December 28:
+  1. The GPU reads a tiler heap chunk that is not mapped (`Unhandled Page fault` at 0x6000C02000 in all three runs with a kernel log). About 10 s later
+     PanVK reports `VK_ERROR_DEVICE_LOST` and RetroArch restarts its video driver. PanVK 26.3.1 keeps one tiler heap for ever and recycles its
+     chunks by default. `PANVK_KBASE_TILER_IR=0`, set in `ktr2-lite-client`, makes it renew the heap instead: the scene passed in 5 of 5
+     runs, and it is not slower: 26 instead of 24 pictures per second at one place, single readings. `PANVK_KBASE_GPU_SEMAPHORE_WAITS=0` and `PANVK_KBASE_HEAP_RENEW_INTERVAL=0` did not
+     help. Why the chunk is not mapped is not known. Upstream's 27.0.0 renews this heap every 2048 passes because Fallout 4 hung the same GPU
+     model; it also passed, in one run. The variable may be unnecessary with that version.
+  2. The `dolphin` core does not survive the restart: `InitializeShared` returns early when the core is already initialised and leaves out
+     `VertexLoaderManager::Init`, so freed vertex loaders are used (found in the core dump and the source, also in upstream's
+     master of December 26). Not reported and not fixed here; any other lost device can still end a GameCube or Wii game.
 - **ES-DE used 1.2 GB because of one Vulkan extension.** Zink sets the flag of
   `VK_EXT_multisampled_render_to_single_sampled` on every image, and PanVK then reserves memory for all sample
   counts at once: 96.9 instead of 4.9 MB for a picture of 800x800, 87 instead of 3.5 MB for a screen buffer. The build
