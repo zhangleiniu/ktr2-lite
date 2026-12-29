@@ -46,6 +46,7 @@ parts = re.split(r'(?m)^(?=diff --git )', open('/repo/patches/gamescope-kbase-co
 open('/q10-input/patches/0002-kbase-compat-v6.patch', 'w').write(''.join(p for p in parts if '\n-Subproject commit ' not in p))
 END
 cp /repo/patches/gamescope-kbase-dmabuf.patch $input/patches/0003-dmabuf.patch
+cp /repo/patches/gamescope-kbase-raster.patch $input/patches/0004-raster.patch
 
 for f in arm64 deps; do sed "s/ -j [12]$/ -j $(nproc)/" /repo/tools/build_gamescope_noble_$f.sh > /root/build-$f.sh; done
 bash /root/build-arm64.sh > /tmp/log 2>&1 || { grep -m5 -A10 -i 'error' /tmp/log; tail -20 /tmp/log; exit 1; }

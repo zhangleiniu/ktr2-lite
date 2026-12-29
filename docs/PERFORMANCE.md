@@ -30,5 +30,5 @@ Not measured: long play and battery drain in suspend.
 
 ## Power
 
-Whole device on battery, screen at 65 % of the highest brightness value: menu 2.5 W, a GBA game 2.4 W, a PSP game 2.8 W, Metroid Prime 4.4 W. With the
-battery's 11 Wh that would be about 4.5, 4.7, 4 and 2.6 hours (calculated, not tested).
+Whole device on battery, screen at 65 % of the highest brightness value: menu 2.5 W, a GBA game 2.4 W, a PSP game 2.8 W, Metroid Prime 4.1 W. With the
+battery's 11 Wh that would be about 4.5, 4.7, 4 and 2.7 hours (calculated, not tested).

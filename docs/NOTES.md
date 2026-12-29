@@ -121,6 +121,28 @@ that device. Useful for changing the system or for porting to similar MediaTek h
     otherwise it goes back and tries again after 5 s, then 10 and so on. A stutter spoiled the trial once, which is why the first wait is short.
   - Light programs stay at 775 MHz. Old and new daemon, three runs of 9 to 10 s each: ES-DE 2.51 and 2.58 W, Golden Sun's title 2.42 and 2.43 W, Tekken 6 practice 2.78 and
     2.82 W; single runs differ by up to 0.26 W. Their GPU load is 25, 43 and 63 %.
+- **gamescope's composition took 7 to 8 ms because of a color correction that nobody wanted** (December 29). `--disable-color-management` is only read
+  by gamescope's DRM backend, so our KMS backend corrected each pixel with a 1D and a 3D table, which here change nothing: input and output are both
+  sRGB. The compute shader also covers the whole panel for every layer. `gamescope-kbase-raster.patch` leaves out the tables and draws each layer as a
+  rotated quad; the GPU's fixed functions convert to and from sRGB and blend. Metroid Prime, one place, same program switched at the same moment, two runs of 4 s each:
+
+  | GPU clock | Composition | GPU part | Whole step, average (longest) | Panel, fps | GPU load |
+  |---|---|---|---|---|---|
+  | 775 MHz | as before | 7.0 ms | 8.2 ms (9.6) | 45 | 87 % |
+  | 775 MHz | shader without the tables | 4.0 ms | 4.9 ms (5.6) | 59.7 | 98 % |
+  | 775 MHz | quads | 2.0 ms | 3.0 ms (3.6) | 59.6 | 86 % |
+  | 1047 MHz | as before | 5.2 ms | 6.1 ms (7.5) | 59.7 | 92 % |
+  | 1047 MHz | quads | 2.0 ms | 3.0 ms (4.0) | 59.7 | 78 % |
+
+  In the menu at 775 MHz: 6.8 to 1.9 ms, GPU load 25 to 11 %. At this place `ktr2-boostd` now mostly stays at 775 MHz.
+  - Pictures of a paused game and of the button help (Fn + X) differ by at most 1 of 255 per color between the methods.
+  - Quads are used for 8-bit SDR layers with linear or nearest scaling. Anything else falls back to the compute shader, without the tables.
+  - Quads use PanVK's tiler heap, which crashed Metroid Prime before. So gamescope also sets `PANVK_KBASE_TILER_IR=0`; the times are the same with 1. It works
+    with PanVK 26.3.1 too: 4.5 ms in the menu.
+  - `gamescopectl composite_raster 0` turns quads off while it runs, and `gamescopectl log_composite_timing debug` logs the GPU's time, both as the session's user.
+- **The display hardware cannot scale or rotate for us through standard KMS.** Read from the driver, December 29: no plane has a `rotation` property, and
+  the only buffer layout offered is linear. MediaTek's own scaler and rotator (properties `IS_MML`, `MML_SUBMIT`) needs its closed userspace; not tried. Planes
+  accept `IN_FENCE_FD`, but it was not used: gamescope waits for the page flip anyway, so it would only move the wait. No frame is lost to it now.
 - **ES-DE used 1.2 GB because of one Vulkan extension.** Zink sets the flag of
   `VK_EXT_multisampled_render_to_single_sampled` on every image, and PanVK then reserves memory for all sample
   counts at once: 96.9 instead of 4.9 MB for a picture of 800x800, 87 instead of 3.5 MB for a screen buffer. The build
