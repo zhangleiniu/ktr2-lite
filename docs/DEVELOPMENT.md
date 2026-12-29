@@ -204,6 +204,7 @@ tools/device/ktr2.py play stop
 | `ktr2.py reboot-report` | Reboot and print the boot timeline | Reboots |
 | `on-device/export-state.sh` | List packages, unpackaged files and hashes | No |
 | `on-device/shot.sh` | Capture the panel | No |
+| `on-device/power.py` | Compare frame rate, battery power, GPU load and temperature at fixed GPU clocks, see [below](#measuring-power) | Charger and GPU clock, restored at the end |
 | `on-device/steady.sh` | Sample the frame rate in test games | Changes the RetroArch settings, then restores them |
 | `on-device/fetch-test-roms.sh` | Download homebrew for testing | ROM folders |
 | `on-device/game-names.sh` | Give new games a Chinese and an English name and a cover, as "Names and covers" in `ktr2-settings` does | With `MODE=write`: the covers and game lists of ES-DE, which it restarts |
@@ -227,6 +228,31 @@ macOS. The other
 ```sh
 tests/run.sh    # ktr2.py against a simulated handheld, the writer, ktr2-storage, ktr2-lite-config, and ktr2-settings
 ```
+
+### Measuring power
+
+`power.py` needs no unplugging: it switches the charger off (`/proc/mtk_battery_cmd/en_power_path`), so the battery supplies everything while
+the console stays connected, and switches it on again. Start a game with `play start GAME load=PLACE env=PANVK_FPS_LOG=1`, then run this as a script:
+
+```sh
+cat > /tmp/power.sh <<< 'python3 -B /run/ktr2/tools/power.py 775,910,1047,auto load=PLACE settle=4 csv=/run/ktr2/power.csv'
+tools/device/ktr2.py run /tmp/power.sh --upload tools/on-device/play.py --upload tools/on-device/power.py --timeout 90
+```
+
+Without a game it measures the menu. For long runs start it on the device with `setsid nohup` and read the file later.
+
+### Going back to the previous daemon
+
+`deploy-boostd` keeps the daemon it replaced first in `/run/media/steam/.ktr2/debug/before-boostd/`. This installs it again:
+
+```sh
+(echo 'NAME=boostd ARGS='; echo 'cp /run/media/steam/.ktr2/debug/before-boostd/ktr2-boostd /run/ktr2/tools/'
+ cat tools/on-device/install-daemon.sh) > /tmp/back.sh
+tools/device/ktr2.py exec 'mkdir -p /run/ktr2/tools' && tools/device/ktr2.py run /tmp/back.sh
+```
+
+The four swapchain images of the `dolphin` core go away when `video_max_swapchain_images` in the user's
+`.config/retroarch/config/dolphin-emu/dolphin-emu.cfg` is set to 3.
 
 **Games on several discs:** `game_names.py` turns `Game (Disc 1).cue`, `Game (Disc 2).cue` and so on into one entry. The discs go
 into a folder with an empty `noload.txt`, which hides it in ES-DE, next to an `.m3u` with one path per disc. Games with saves

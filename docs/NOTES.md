@@ -102,6 +102,25 @@ that device. Useful for changing the system or for porting to similar MediaTek h
   Eight pictures taken from the panel while turning quickly showed no tearing and nothing missing. The landing scene passed once without a GPU fault.
   What is left is the GPU: at the slow place 39 to 45 at 775 MHz and 45 to 52 at 910 MHz, single readings. `ktr2-boostd` stays at 775 MHz there, because the load is
   about 80 to 90 % and it goes up from 93 %. Turning vertical sync off gave 48. `KTR2_KMS_STATS=1` in `session.conf` makes gamescope log the times of its steps.
+- **GPU clock, frame rate and power in Metroid Prime** (December 29; the slow place, loaded again for each run of 7 to 8 s, charger switched off,
+  whole device on battery at brightness 1330 of 2047, averages; range of the panel's rate in brackets):
+
+  | GPU | 3 swapchain images: panel, fps | Power | 4 images: panel, fps | Power | GPU load |
+  |---|---|---|---|---|---|
+  | 775 MHz | 40.9 (38.2 to 42.9) | 3.72 W | 45.1 (44.7 to 46.3) | 3.88 W | 85 % |
+  | 842 MHz | 44.5 (44.0 to 44.8) | 3.96 W | 46.1 (46.1 to 46.2) | 3.93 W | 83 % |
+  | 910 MHz | 45.2 (44.9 to 46.3) | 3.93 W | 53.6 (52.2 to 55.8) | 4.24 W | 92 % |
+  | 978 MHz | 46.2 (44.9 to 48.5) | 3.90 W | 59.5 (59.2 to 59.7) | 4.36 W | 97 % |
+  | 1047 MHz | 52.3 (44.8 to 59.8) | 4.15 W | 59.6 (59.1 to 59.9) | 4.42 W | 93 % |
+
+  Four runs each with 3 images, three to five with 4. Load is with 4 images. Six minutes each, one after the other: 775 MHz 3.87 W, SoC 52 to 54 °C, battery 33 °C;
+  1047 MHz 4.36 W, SoC 55 to 58 °C, battery 33 to 34 °C, steady 59.7 fps and no thermal limit. The other clocks have no steady temperature.
+  - With 3 images the game often locks to 3 pictures in 4 refreshes (44.8 fps), even at 1047 MHz and 70 % load. The fourth image gives it slack. It is set for
+    the `dolphin` core only (`overrides/`), and can add up to one refresh (17 ms, estimated) of delay to the buttons.
+  - `ktr2-boostd` now counts the pictures on the panel from 75 % load on. Below 57 fps it tries 1047 MHz and keeps it if there are at least 5 % more,
+    otherwise it goes back and tries again after 5 s, then 10 and so on. A stutter spoiled the trial once, which is why the first wait is short.
+  - Light programs stay at 775 MHz. Old and new daemon, three runs of 9 to 10 s each: ES-DE 2.51 and 2.58 W, Golden Sun's title 2.42 and 2.43 W, Tekken 6 practice 2.78 and
+    2.82 W; single runs differ by up to 0.26 W. Their GPU load is 25, 43 and 63 %.
 - **ES-DE used 1.2 GB because of one Vulkan extension.** Zink sets the flag of
   `VK_EXT_multisampled_render_to_single_sampled` on every image, and PanVK then reserves memory for all sample
   counts at once: 96.9 instead of 4.9 MB for a picture of 800x800, 87 instead of 3.5 MB for a screen buffer. The build

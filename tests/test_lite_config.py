@@ -15,6 +15,7 @@ class Config(unittest.TestCase):
         self.home, self.ours = Path(folder.name, 'home'), Path(folder.name, 'ours')
         shutil.copytree(OVERLAY / 'etc/ktr2-lite', self.ours)
         self.cfg = self.home / '.config/retroarch/retroarch.cfg'
+        self.override = self.home / '.config/retroarch/config/dolphin-emu/dolphin-emu.cfg'
         self.remap = self.home / '.config/retroarch/config/remaps/dolphin-emu/gc.rmp'
 
     def run_it(self):
@@ -24,6 +25,7 @@ class Config(unittest.TestCase):
     def test_new_home(self):
         self.assertEqual(self.run_it(), (self.ours / 'retroarch.cfg').read_text().splitlines())
         self.assertEqual(self.remap.read_bytes(), (self.ours / 'remaps/dolphin-emu/gc.rmp').read_bytes())
+        self.assertEqual(self.override.read_text(), 'video_max_swapchain_images = "4"\n')
 
     def test_home_from_before(self):
         self.cfg.parent.mkdir(parents=True)
@@ -36,6 +38,7 @@ class Config(unittest.TestCase):
         self.run_it()
         self.cfg.write_text(self.cfg.read_text().replace('menu_driver = "ozone"', 'menu_driver = "rgui"'))
         self.remap.write_text('mine')
+        self.override.write_text('mine')
         self.assertIn('menu_driver = "rgui"', self.run_it())
         ours = self.ours / 'retroarch.cfg'
         ours.write_text(ours.read_text().replace('audio_latency = "64"', 'audio_latency = "80"'))
@@ -44,3 +47,4 @@ class Config(unittest.TestCase):
         self.assertIn('audio_latency = "80"', lines)
         self.assertNotIn('audio_latency = "64"', lines)
         self.assertEqual(self.remap.read_text(), 'mine')
+        self.assertEqual(self.override.read_text(), 'mine')

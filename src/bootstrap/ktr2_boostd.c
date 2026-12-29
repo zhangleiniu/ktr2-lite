@@ -20,7 +20,8 @@
  *    profile. ES-DE needs it too: it redraws constantly, and at the idle GPU
  *    clock its menu falls from 60 to 15 fps. It also gets the highest memory clock.
  *    Schedutil CPU clocks, no pinning, and a fixed GPU clock that is just high
- *    enough for gamescope to compose every frame, raised only under GPU load.
+ *    enough for gamescope to compose every frame, raised only under GPU load or
+ *    when a game drops frames.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -38,6 +39,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/ioctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -78,9 +80,20 @@
 #define EMU_GPU_INTERVAL_MS 250
 #define EMU_GPU_WARMUP_MS 4000     /* loading and shader builds are not game load */
 #define EMU_GPU_UP_PCT 93          /* averaged over about 2 s: single readings jump around */
-#define EMU_GPU_DOWN_PCT 85
+#define EMU_GPU_DOWN_PCT 78        /* one step down, this becomes about 90 */
 #define EMU_GPU_DOWN_MS 5000       /* doubled each time stepping down turns out too early */
 #define EMU_GPU_DOWN_MAX_MS 80000
+/* A game can drop frames below EMU_GPU_UP_PCT, because it waits for the display in between. From
+ * this load on, the pictures on the panel are counted, and if some are missing the highest clock is
+ * tried. It stays only if it helps: a game can also be slow because of the CPU, or be made for 30 fps.
+ * Measured at 775 MHz: GBA 43 %, PSP 63 %, Metroid Prime 80 to 88 % while it drops frames. */
+#define EMU_GPU_DROP_PCT 75
+#define EMU_FULL_FPS 57
+#define EMU_COUNT_MS 1000
+#define EMU_COUNT_PAUSE_MS 3000
+#define EMU_TRIAL_MS 1500
+#define EMU_RETRY_MS 5000          /* a stutter can spoil a trial; doubled each time the clock does not help */
+#define EMU_RETRY_MAX_MS 480000
 static const int k_emu_opps[] = { 12, 6, 0 };
 #define EMU_OPP_COUNT ((int)(sizeof(k_emu_opps) / sizeof(k_emu_opps[0])))
 
@@ -361,9 +374,17 @@ static uint64_t g_emu_tune_from = 0;
 static uint64_t g_emu_calm_since = 0;
 static uint64_t g_emu_lowered_at = 0;
 static uint64_t g_emu_down_ms = EMU_GPU_DOWN_MS;
+static uint64_t g_emu_count_at = 0;   /* when the pictures may be counted next */
+static uint64_t g_emu_retry_ms = EMU_RETRY_MS;
+static uint64_t g_emu_trial_end = 0;  /* not 0: the highest clock is on trial */
+static int g_emu_trial_from = 0;      /* level and fps before the trial */
+static int g_emu_trial_fps = 0;
 
 static void reset_emulator_gpu(uint64_t t) {
-    g_emu_level = g_emu_avg = 0;
+    g_emu_level = 0;
+    g_emu_avg = 60 * 16;
+    g_emu_count_at = g_emu_trial_end = 0;
+    g_emu_retry_ms = EMU_RETRY_MS;
     g_emu_tune_from = t + EMU_GPU_WARMUP_MS;
     g_emu_calm_since = g_emu_lowered_at = 0;
     g_emu_down_ms = EMU_GPU_DOWN_MS;
@@ -514,7 +535,50 @@ static int emulator_kind(pid_t pid) {
     return EMU_NONE;
 }
 
-/* Raises the fixed GPU clock when the emulator itself loads the GPU, and lowers
+/* Counts the pictures on the panel for a second; -1 if that is not possible or was interrupted.
+ * The device is opened only here: whoever opens it before gamescope becomes its master. */
+static int panel_fps(void) {
+    struct { uint32_t plane, crtc, fb, crtcs, gamma, formats; uint64_t format_ptr; } p; /* drm_mode_get_plane */
+    int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    (void)ioctl(fd, _IO('d', 0x1f)); /* DROP_MASTER */
+    int count = 0;
+    uint32_t last = 0;
+    uint64_t begin = now_ms(), t = begin;
+    for (; t - begin < EMU_COUNT_MS; t = now_ms()) {
+        memset(&p, 0, sizeof(p));
+        p.plane = 37; /* the plane on which gamescope shows its pictures */
+        if (g_stop || g_reload_cfg || access(PATH_SLEEPING, F_OK) == 0 ||
+            ioctl(fd, _IOWR('d', 0xb6, p), &p) != 0) {
+            close(fd);
+            return -1;
+        }
+        if (last && p.fb != last)
+            count++;
+        last = p.fb;
+        usleep(4000);
+    }
+    close(fd);
+    return (int)(((uint64_t)count * 1000 + (t - begin) / 2) / (t - begin));
+}
+
+static void set_emulator_level(int level, const char *why, int value) {
+    g_emu_level = level;
+    g_emu_calm_since = 0;
+    g_emu_avg = 80 * 16;
+    apply_emulator_profile();
+    fprintf(stderr, "ktr2-boostd: emulator %s %d -> %d MHz\n", why, value, k_gpu_opp_mhz[k_emu_opps[level]]);
+    fflush(stderr);
+}
+
+/* Going up soon after going down means that it was too early: wait longer the next time. */
+static void note_early_down(uint64_t t) {
+    if (g_emu_lowered_at && t - g_emu_lowered_at < 10000 && g_emu_down_ms < EMU_GPU_DOWN_MAX_MS)
+        g_emu_down_ms *= 2;
+}
+
+/* Raises the fixed GPU clock when the emulator itself loads the GPU or drops frames, and lowers
  * it again once the load would also fit the next lower step. */
 static void tune_emulator_gpu(uint64_t t) {
     char buf[128];
@@ -526,28 +590,55 @@ static void tune_emulator_gpu(uint64_t t) {
         return;
     g_emu_avg += (atoi(p + 7) * 16 - g_emu_avg) / 8;
     int util = g_emu_avg / 16;
-    int level = g_emu_level;
-    if (util >= EMU_GPU_UP_PCT && level < EMU_OPP_COUNT - 1) {
-        level++;
-        if (g_emu_lowered_at && t - g_emu_lowered_at < 10000 && g_emu_down_ms < EMU_GPU_DOWN_MAX_MS)
-            g_emu_down_ms *= 2;
-    } else if (level > 0 && util < EMU_GPU_DOWN_PCT) {
+    int level = g_emu_level, top = EMU_OPP_COUNT - 1;
+
+    if (g_emu_trial_end) {
+        if (t < g_emu_trial_end)
+            return;
+        int fps = panel_fps();
+        if (fps < 0)
+            return; /* asleep or reloading: judge later */
+        g_emu_trial_end = 0;
+        t = now_ms();
+        if (fps * 100 >= g_emu_trial_fps * 105) {
+            g_emu_retry_ms = EMU_RETRY_MS;
+            note_early_down(t);
+            fprintf(stderr, "ktr2-boostd: emulator went from %d to %d fps\n", g_emu_trial_fps, fps);
+            fflush(stderr);
+        } else {
+            g_emu_count_at = t + g_emu_retry_ms;
+            if (g_emu_retry_ms < EMU_RETRY_MAX_MS)
+                g_emu_retry_ms *= 2;
+            set_emulator_level(g_emu_trial_from, "is not faster, fps", fps);
+        }
+        return;
+    }
+    if (util >= EMU_GPU_UP_PCT && level < top) {
+        note_early_down(t);
+        set_emulator_level(level + 1, "GPU load %", util);
+        return;
+    }
+    if (util >= EMU_GPU_DROP_PCT && level < top && g_emu_kind == EMU_GAME && t >= g_emu_count_at) {
+        int fps = panel_fps();
+        t = now_ms();
+        g_emu_count_at = t + EMU_COUNT_PAUSE_MS;
+        if (fps > 0 && fps < EMU_FULL_FPS) {
+            g_emu_trial_from = level;
+            g_emu_trial_fps = fps;
+            g_emu_trial_end = t + EMU_TRIAL_MS;
+            set_emulator_level(top, "drops frames, fps", fps);
+            return;
+        }
+    }
+    if (level > 0 && util < EMU_GPU_DOWN_PCT) {
         if (!g_emu_calm_since)
             g_emu_calm_since = t;
         if (t - g_emu_calm_since >= g_emu_down_ms) {
-            level--;
             g_emu_lowered_at = t;
+            set_emulator_level(level - 1, "GPU load %", util);
         }
     } else {
         g_emu_calm_since = 0;
-    }
-    if (level != g_emu_level) {
-        g_emu_level = level;
-        g_emu_calm_since = 0;
-        g_emu_avg = 80 * 16;
-        apply_emulator_profile();
-        fprintf(stderr, "ktr2-boostd: emulator GPU load %d%% -> %d MHz\n", util, k_gpu_opp_mhz[k_emu_opps[level]]);
-        fflush(stderr);
     }
 }
 

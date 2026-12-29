@@ -1,6 +1,6 @@
 #!/bin/busybox sh
 # Brings new versions of our RetroArch settings to the user's files. usage: ktr2-lite-config <defaults> <home>
-# A setting or remap file is written once when our version of it changes, so changes made on the
+# A setting, remap or override file is written once when our version of it changes, so changes made on the
 # device stay. RetroArch must not run, because it writes its settings when it ends.
 BB=/bin/busybox
 D=$1 RA=$2/.config/retroarch LAST=$2/.config/ktr2-lite/defaults
@@ -21,9 +21,13 @@ elif ! $BB cmp -s "$D/retroarch.cfg" "$LAST/retroarch.cfg"; then
         $BB cp "$D/retroarch.cfg" "$LAST/"
 fi
 
-cd "$D/remaps" || exit
-for f in */*.rmp; do
-    $BB cmp -s "$f" "$LAST/remaps/$f" && continue
-    $BB mkdir -p "$RA/config/remaps/${f%/*}" "$LAST/remaps/${f%/*}"
-    $BB cp "$f" "$RA/config/remaps/$f" && $BB cp "$f" "$LAST/remaps/$f"
+# remaps/ holds button layouts, overrides/ settings for one core.
+for kind in remaps overrides; do
+    case $kind in remaps) to=$RA/config/remaps ;; *) to=$RA/config ;; esac
+    cd "$D/$kind" || continue
+    for f in */*.*; do
+        $BB cmp -s "$f" "$LAST/$kind/$f" && continue
+        $BB mkdir -p "$to/${f%/*}" "$LAST/$kind/${f%/*}"
+        $BB cp "$f" "$to/$f" && $BB cp "$f" "$LAST/$kind/$f"
+    done
 done

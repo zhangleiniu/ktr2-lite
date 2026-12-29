@@ -85,5 +85,5 @@ The disc chosen last is used at the next start. To begin again from disc 1, choo
 
 ## Changing defaults
 
-`ktr2-lite-config` runs at each start of the session. It writes a setting or remap file to the user's files
-once when our version changed, so changes made on the device stay.
+`ktr2-lite-config` runs at each start of the session. It writes a setting, a remap file (`remaps/`) or settings for one core
+(`overrides/`) to the user's files once when our version changed, so changes made on the device stay.
